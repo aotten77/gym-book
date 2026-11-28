@@ -18,6 +18,8 @@ const templates: Pick<WorkoutTemplate, 'id' | 'name' | 'category'>[] = [
   { id: 'm', name: 'Mobility', category: 'mobility' },
   { id: 'y', name: 'Yoga', category: 'yoga' },
   { id: 'f', name: 'Faszien', category: 'faszien' },
+  { id: 'd', name: 'Beispiel-Dehnen', category: 'dehnen' },
+  { id: 's', name: 'Beispiel-Stairmaster', category: 'stairmaster' },
 ];
 
 function entry(overrides: Partial<PlanEntry>): PlanEntry {
@@ -94,6 +96,7 @@ const volume: WeekVolume = {
   weekStart: new Date(2026, 10, 16),
   strength: { sessions: 1, durationSeconds: 3600, volumeKg: 4180, workSets: 12 },
   mobility: { sessions: 1, durationSeconds: 540 },
+  stairmaster: { sessions: 0, durationSeconds: 0 },
   running: { runs: 0, distanceKm: 0, elevationGainM: 0, elevationIncomplete: false, durationSeconds: 0 },
 };
 
@@ -108,9 +111,10 @@ describe('buildWeekSheetTiles', () => {
     });
 
     expect(tiles).toEqual([
-      { kind: 'strength', title: 'Kraft', count: '1 / 2', detail: '4.180 kg', done: true },
-      { kind: 'mobility', title: 'Mobility', count: '1 / 1', detail: '0:09 h', done: true },
-      { kind: 'run', title: 'Laufen', count: '0 / 1', detail: '0 / 8 km', done: false },
+      { kind: 'strength', title: 'Kraft', count: '1 / 2', detail: '4.180 kg', done: true, planned: false },
+      { kind: 'mobility', title: 'Mobility', count: '1 / 1', detail: '0:09 h', done: true, planned: false },
+      { kind: 'run', title: 'Laufen', count: '0 / 1', detail: '0 / 8 km', done: false, planned: false },
+      { kind: 'stairmaster', title: 'Stairmaster', count: '0 / 0', done: false, planned: false },
     ]);
   });
 
@@ -160,6 +164,7 @@ describe('buildWeekSheetTiles', () => {
       count: '1 / 2',
       detail: '0:30 h',
       done: true,
+      planned: false,
     });
   });
 
@@ -173,9 +178,10 @@ describe('buildWeekSheetTiles', () => {
     });
 
     expect(tiles).toEqual([
-      { kind: 'strength', title: 'Kraft', count: '2 geplant', done: false },
-      { kind: 'mobility', title: 'Mobility', count: '1 geplant', done: false },
-      { kind: 'run', title: 'Laufen', count: '1 geplant', detail: '8 km', done: false },
+      { kind: 'strength', title: 'Kraft', count: '2 geplant', done: false, planned: true },
+      { kind: 'mobility', title: 'Mobility', count: '1 geplant', done: false, planned: true },
+      { kind: 'run', title: 'Laufen', count: '1 geplant', detail: '8 km', done: false, planned: true },
+      { kind: 'stairmaster', title: 'Stairmaster', count: '0 geplant', done: false, planned: true },
     ]);
   });
 
@@ -187,7 +193,96 @@ describe('buildWeekSheetTiles', () => {
       todayKey: TODAY_KEY,
     });
 
-    expect(tiles.map((tile) => tile.detail)).toEqual([undefined, undefined, undefined]);
+    expect(tiles.map((tile) => tile.detail)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it('zählt Dehnen im Kasten Mobility und Stairmaster im eigenen Kasten', () => {
+    const ownEntries = [
+      entry({ id: 'ed', date: '2026-11-17', templateId: 'd' }),
+      entry({ id: 'es', date: '2026-11-16', templateId: 's' }),
+    ];
+    const ownSessions: CalendarSession[] = [
+      {
+        id: 'ss',
+        templateId: 's',
+        templateName: 'Beispiel-Stairmaster',
+        startedAt: new Date(2026, 10, 16, 7, 0).toISOString(),
+        completedAt: new Date(2026, 10, 16, 7, 30).toISOString(),
+        templateCategorySnapshot: 'stairmaster',
+        planEntryId: 'es',
+      },
+    ];
+    const week = buildCalendarWeeks({
+      firstMonday: new Date(2026, 10, 16),
+      weeks: 1,
+      today: new Date(2026, 10, 18),
+      programWeeks: [],
+      planEntries: ownEntries,
+      planLinks: {
+        es: { planEntryId: 'es', source: 'session', sourceId: 'ss', done: true, doneAt: '2026-11-16T07:30:00.000Z' },
+      },
+      templates,
+      completedSessions: ownSessions,
+      runs: [],
+      tests: [],
+    })[0];
+
+    const tiles = buildWeekSheetTiles({
+      week,
+      entries: ownEntries,
+      templates,
+      volume: {
+        ...volume,
+        strength: { sessions: 0, durationSeconds: 0, volumeKg: 0, workSets: 0 },
+        mobility: { sessions: 0, durationSeconds: 0 },
+        stairmaster: { sessions: 1, durationSeconds: 1800 },
+      },
+      todayKey: TODAY_KEY,
+    });
+
+    expect(tiles.map((tile) => tile.kind)).toEqual(['strength', 'mobility', 'run', 'stairmaster']);
+    expect(tiles[0]).toMatchObject({ count: '0 / 0' });
+    expect(tiles[1]).toMatchObject({ count: '0 / 1', done: false });
+    expect(tiles[3]).toEqual({
+      kind: 'stairmaster',
+      title: 'Stairmaster',
+      count: '1 / 1',
+      detail: '0:30 h',
+      done: true,
+      planned: false,
+    });
+  });
+
+  it('nennt Stairmaster in einer künftigen Woche nur als geplant', () => {
+    const later = [
+      entry({ id: 'es1', date: '2026-11-24', templateId: 's' }),
+      entry({ id: 'es2', date: '2026-11-26', templateId: 's' }),
+    ];
+    const tiles = buildWeekSheetTiles({
+      week: weekOf(later, new Date(2026, 10, 23)),
+      entries: later,
+      templates,
+      todayKey: TODAY_KEY,
+    });
+
+    expect(tiles[3]).toEqual({ kind: 'stairmaster', title: 'Stairmaster', count: '2 geplant', done: false, planned: true });
+  });
+
+  it('zählt den Termin eines gelöschten Workouts im Kasten Kraft', () => {
+    const later = [entry({ id: 'eg', date: '2026-11-24', templateId: 'geloescht' })];
+    const tiles = buildWeekSheetTiles({
+      week: weekOf(later, new Date(2026, 10, 23)),
+      entries: later,
+      templates,
+      todayKey: TODAY_KEY,
+    });
+
+    expect(tiles.map((tile) => [tile.kind, tile.count])).toEqual([
+      ['strength', '1 geplant'],
+      ['mobility', '0 geplant'],
+      ['run', '0 geplant'],
+      ['stairmaster', '0 geplant'],
+    ]);
   });
 });
 

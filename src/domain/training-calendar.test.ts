@@ -326,6 +326,24 @@ describe('buildCalendarWeeks', () => {
     expect(dayOf(rows, '2026-10-10').units[0].kind).toBe('run');
   });
 
+  it('Art einer Einheit: Dehnen und Stairmaster behalten ihre Art', () => {
+    const rows = build({
+      templates: [
+        { id: 'dehnen', name: 'Beispiel-Dehnen', category: 'dehnen' },
+        { id: 'stair', name: 'Beispiel-Stairmaster', category: 'stairmaster' },
+      ],
+      planEntries: [
+        { ...entry('d', '2026-10-08'), templateId: 'dehnen' },
+        { ...entry('s', '2026-10-09'), templateId: 'stair' },
+      ],
+      completedSessions: [session({ id: 's-stair', templateCategorySnapshot: 'stairmaster' })],
+    });
+
+    expect(dayOf(rows, '2026-10-06').units[0].kind).toBe('stairmaster');
+    expect(dayOf(rows, '2026-10-08').units[0].kind).toBe('dehnen');
+    expect(dayOf(rows, '2026-10-09').units[0].kind).toBe('stairmaster');
+  });
+
   it('Art einer Einheit: Yoga und Faszien behalten ihre Art', () => {
     const rows = build({
       templates: [

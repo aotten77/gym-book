@@ -18,7 +18,7 @@ interface WeeklyVolumeListProps {
  */
 export function WeeklyVolumeList({ weeks }: WeeklyVolumeListProps) {
   return (
-    <SectionCard title="Wochen" subtitle="Kraft, Mobility und Laufen der letzten acht Wochen">
+    <SectionCard title="Wochen" subtitle="Kraft, Mobility, Stairmaster und Laufen der letzten acht Wochen">
       <div className="space-y-3">
         {weeks.map((week) => {
           const start = week.weekStart;
@@ -31,6 +31,7 @@ export function WeeklyVolumeList({ weeks }: WeeklyVolumeListProps) {
           const rows: Array<[string, string | undefined]> = [
             ['Kraft', lines.strength],
             ['Mobility', lines.mobility],
+            ['Stairmaster', lines.stairmaster],
             ['Laufen', lines.running],
           ];
 

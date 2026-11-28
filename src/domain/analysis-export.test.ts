@@ -805,6 +805,8 @@ describe('Läufe und Wochensummen', () => {
       'lauf_hm',
       'lauf_hm_unvollstaendig',
       'lauf_dauer_min',
+      'stairmaster_einheiten',
+      'stairmaster_dauer_min',
     ]);
     expect(rows.map((row) => row[0])).toEqual([
       '2026-08-31',
@@ -814,7 +816,7 @@ describe('Läufe und Wochensummen', () => {
       '2026-09-28',
     ]);
     expect(rows[0].slice(1, 5)).toEqual(['1', '60', '200', '1']);
-    expect(rows[1]).toEqual(['2026-09-07', '0', '0', '0', '0', '0', '0', '0', '0', '0', 'nein', '0']);
+    expect(rows[1]).toEqual(['2026-09-07', '0', '0', '0', '0', '0', '0', '0', '0', '0', 'nein', '0', '0', '0']);
     expect(rows[4].slice(7, 12)).toEqual(['1', '10', '0', 'ja', '52']);
   });
 
@@ -875,6 +877,27 @@ describe('Läufe und Wochensummen', () => {
     const { columns, rows } = parseCsv(files.sessionsCsv);
 
     expect(rows.map((row) => row[columns.indexOf('art')])).toEqual(['yoga', 'faszien']);
+  });
+
+  it('sessions.csv: Dehnen und Stairmaster tragen ihre Art', () => {
+    const stamps = { startedAt: '2026-08-26T17:00:00.000Z', completedAt: '2026-08-26T18:00:00.000Z' };
+    const files = build({
+      sessions: [
+        session({ id: 's1', ...stamps, templateCategorySnapshot: 'dehnen' }),
+        session({ id: 's2', ...stamps, templateCategorySnapshot: 'stairmaster' }),
+      ],
+      sessionExercises: [
+        sessionExercise({ id: 'e1', sessionId: 's1' }),
+        sessionExercise({ id: 'e2', sessionId: 's2' }),
+      ],
+      setLogs: [
+        setLog({ id: 'l1', sessionExerciseId: 'e1', reps: 5 }),
+        setLog({ id: 'l2', sessionExerciseId: 'e2', reps: 5 }),
+      ],
+    });
+    const { columns, rows } = parseCsv(files.sessionsCsv);
+
+    expect(rows.map((row) => row[columns.indexOf('art')])).toEqual(['dehnen', 'stairmaster']);
   });
 
   it('meta.json: Zeitraum über Sessions und Läufe', () => {
@@ -1192,6 +1215,26 @@ describe('geführte Sessions im Analyse-Export', () => {
 
   it('hat ohne geführte Session nur die Kopfzeile in protokoll.csv', () => {
     expect(build({}).protocolCsv.trimEnd().split('\n')).toHaveLength(1);
+  });
+
+  it('wochen.csv: Stairmaster in eigenen Spalten am Ende', () => {
+    const files = build({
+      sessions: [
+        guidedSession({
+          id: 'g1',
+          templateNameSnapshot: 'Beispiel-Stairmaster',
+          templateCategorySnapshot: 'stairmaster',
+          startedAt: '2026-08-26T08:00:00.000Z',
+          completedAt: '2026-08-26T08:30:00.000Z',
+        }),
+      ],
+    });
+    const { columns, rows } = parseCsv(files.weeksCsv);
+
+    expect(rows[0][columns.indexOf('stairmaster_einheiten')]).toBe('1');
+    expect(rows[0][columns.indexOf('stairmaster_dauer_min')]).toBe('30');
+    expect(rows[0][columns.indexOf('kraft_einheiten')]).toBe('0');
+    expect(rows[0][columns.indexOf('mobility_einheiten')]).toBe('0');
   });
 
   it('hängt protokoll.csv an den Einfügetext', () => {

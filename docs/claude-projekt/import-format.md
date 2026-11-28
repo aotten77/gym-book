@@ -150,7 +150,7 @@ beabsichtigt, verrät sie sich in der Vorschau als „Erfassung: … → …“ 
 | Feld | Pflicht | Werte | Bedeutung |
 |---|---|---|---|
 | `name` | **ja** | Text | Identität |
-| `category` | nein | `strength` \| `mobility` \| `yoga` \| `faszien` | Kraft, Mobility, Yoga oder Faszien (Faszienrolle). Fehlt der Schlüssel bei einem neuen Workout, wird es Kraft. Mobility, Yoga und Faszien zählen in der Wochenrechnung als Einheiten mit Dauer, nicht als Kraftvolumen; jede Art hat in der App ein eigenes Zeichen und einen eigenen Filter. |
+| `category` | nein | `strength` \| `mobility` \| `yoga` \| `faszien` \| `dehnen` \| `stairmaster` | Kraft, Mobility, Yoga, Faszien (Faszienrolle), Dehnen oder Stairmaster. Fehlt der Schlüssel bei einem neuen Workout, wird es Kraft. Mobility, Yoga, Faszien und Dehnen zählen in der Wochenrechnung zusammen als Mobility: Einheiten mit Dauer, nicht als Kraftvolumen. Stairmaster zählt genauso, aber eigens (eigener Kasten in der Woche, eigene Spalten in `wochen.csv`). Jede Art hat in der App ein eigenes Zeichen. |
 | `notes` | nein | Text | Notiz zum Workout. Lässt sich per Import nicht leeren. |
 | `steps` | nein | Liste von Schritten, mindestens einer | Macht das Workout zur **geführten Vorlage**, siehe 6.1. Ersetzt eine vorhandene Liste vollständig. |
 | `replaceAssignments` | nein | `true` | Modus „Ersetzen“ für die Zuordnungen, siehe 7.2. Wird nicht gespeichert. |
@@ -269,6 +269,38 @@ der kurze Lesetext, und das „i“ zeigt beides.
 steht dort `geführt, 12 Schritte → geführt, 14 Schritte`, bei gleicher Zahl
 `geführt, 12 Schritte (Inhalt geändert)`. Eine Liste, die sich nicht von der
 gespeicherten unterscheidet, bleibt `UNVERÄNDERT`.
+
+### 6.2 Stairmaster mit Intervallen
+
+Ein Stairmaster-Workout mit Intervallen ist eine geführte Vorlage mit
+`"category": "stairmaster"`. Dafür gilt:
+
+- **Ein Intervall ist ein Schritt.** Fünf Wiederholungen von „locker, zügig“
+  sind zehn Schritte, ausgeschrieben.
+- **Das Tempo steht im Namen oder in `hint`**, etwa „zügig“ oder eine Stufe.
+  Ein eigenes Feld für Tempo, Stufe oder Puls gibt es nicht.
+- **Durchlaufende Intervalle bekommen `"transitionSeconds": 1`.** Ohne das
+  Feld läge vor jedem Intervall ein Wechsel von 5 Sekunden. Ganz ohne Wechsel
+  geht es nicht; 1 ist das Kleinste.
+
+```json
+{
+  "schemaVersion": 1,
+  "_hinweis": "Erfundenes Beispiel: Stairmaster mit drei durchlaufenden Intervallen.",
+  "templates": [
+    {
+      "name": "Beispiel-Stairmaster",
+      "category": "stairmaster",
+      "steps": [
+        { "name": "Beispiel-Intervall locker", "seconds": 120 },
+        { "name": "Beispiel-Intervall zügig", "seconds": 60, "transitionSeconds": 1,
+          "hint": "Erfundener Hinweis: eine Stufe höher als locker." },
+        { "name": "Beispiel-Intervall locker", "seconds": 120, "transitionSeconds": 1 }
+      ]
+    }
+  ]
+}
+```
 
 ## 7. `templateAssignments`: Übungen in einem Workout
 

@@ -55,7 +55,9 @@ import { resolveWorkoutCategory, type WorkoutCategory } from '@/domain/workout-c
  */
 
 /** Die Spalte `art`: die Art des Workouts klein geschrieben, Kraft als `kraft`. */
-function describeCategoryArt(category?: WorkoutCategory): 'kraft' | 'mobility' | 'yoga' | 'faszien' {
+type CategoryArt = 'kraft' | Exclude<WorkoutCategory, 'strength'>;
+
+function describeCategoryArt(category?: WorkoutCategory): CategoryArt {
   const resolved = resolveWorkoutCategory(category);
 
   return resolved === 'strength' ? 'kraft' : resolved;
@@ -132,7 +134,7 @@ export interface AnalysisExportInput {
    * `meta.json` leitet sich aus Sessions ab und würde sie abschneiden.
    */
   planEntries: PlanEntry[];
-  /** Für Name und Art der Workout-Termine (`kraft` / `mobility` / `yoga` / `faszien`) und für `bestand.json`. */
+  /** Für Name und Art der Workout-Termine (`CategoryArt`) und für `bestand.json`. */
   templates: WorkoutTemplate[];
   /**
    * Zusammensetzung der Workouts, Programmwochen und Wochenregeln - nur für
@@ -187,8 +189,8 @@ interface AnalysisRow {
   unvollstaendig: boolean;
   /** Der Plan-Tag, an dem die Session stand (`planDateSnapshot`). */
   geplantAm?: string;
-  /** `kraft`, `mobility`, `yoga` oder `faszien` - Kraft auch bei fehlendem Snapshot. */
-  art: 'kraft' | 'mobility' | 'yoga' | 'faszien';
+  /** Eine `CategoryArt` - Kraft auch bei fehlendem Snapshot. */
+  art: CategoryArt;
   stundenSeitLetzterEinheit?: number;
   stundenSeitReferenz?: number;
   /** Der Spitzensatz als Kurzform - Rohstoff für `progression.csv`. */
@@ -206,7 +208,7 @@ interface ProtocolRow {
   datum: string;
   wochentag: string;
   einheit: string;
-  art: 'kraft' | 'mobility' | 'yoga' | 'faszien';
+  art: CategoryArt;
   entry: GuidedProtocolEntry;
   abgebrochen: boolean;
 }
@@ -1033,6 +1035,10 @@ const WEEK_COLUMNS = [
   'lauf_hm',
   'lauf_hm_unvollstaendig',
   'lauf_dauer_min',
+  // Stairmaster hängt hinten an: bestehende Auswertungen lesen die Spalten
+  // davor weiter an derselben Stelle.
+  'stairmaster_einheiten',
+  'stairmaster_dauer_min',
 ];
 
 /** Frühestes exportiertes Datum über Zeilen und Läufe (`YYYY-MM-DD`), sonst `undefined`. */
@@ -1089,6 +1095,8 @@ function buildWeeksCsv(
           week.running.elevationGainM,
           week.running.elevationIncomplete,
           minutes(week.running.durationSeconds),
+          week.stairmaster.sessions,
+          minutes(week.stairmaster.durationSeconds),
         ]),
       );
     }
@@ -1192,7 +1200,7 @@ function buildMetaJson(input: AnalysisExportInput, context: MetaContext): string
       })(),
       hinweise: [
         'kraft_dauer_min ist die Session-Dauer von Start bis Abschluss, inklusive Pausen.',
-        'protokoll.csv ist das Schritt-Protokoll der geführten Einheiten (Yoga, Faszien, Mobility): eine Zeile je Schritt und Seite mit Status (gemacht, verlaengert, uebersprungen, abgebrochen, pausiert), Soll- und Ist-Dauer in Sekunden ohne Pausen; abgebrochen=ja heißt: die Einheit wurde vorzeitig beendet. schritt_nr zählt in der Vorlage; bei einem angepassten Schritt ist soll_sekunden der angepasste Wert.',
+        'protokoll.csv ist das Schritt-Protokoll der geführten Einheiten (Yoga, Faszien, Mobility, Dehnen, Stairmaster): eine Zeile je Schritt und Seite mit Status (gemacht, verlaengert, uebersprungen, abgebrochen, pausiert), Soll- und Ist-Dauer in Sekunden ohne Pausen; abgebrochen=ja heißt: die Einheit wurde vorzeitig beendet. schritt_nr zählt in der Vorlage; bei einem angepassten Schritt ist soll_sekunden der angepasste Wert.',
         'Einschränkungen (meta.einschraenkungen) stehen in sessions.csv in einschraenkung (Namen), einschraenkung_art (pausiert, trotzdem, angepasst, ausgenommen, ersatz, gehalten oder hinweis) und ersatz_fuer (beim Ersatz der Name der pausierten Übung), in protokoll.csv in einschraenkung. Werte mit einschraenkung_art angepasst, trotzdem oder ausgenommen sind kein Leistungsstand; ersatz, gehalten und hinweis sind es. pausiert heißt: wegen einer Einschränkung nicht gemacht – nicht übersprungen.',
         'wochen.csv zählt nur abgeschlossene Sessions; abgebrochene stehen in sessions.csv, aber nicht in den Wochensummen.',
         'verstrichen heißt: vergangen und keiner Session oder keinem Lauf zugeordnet – nicht zwingend ausgelassen.',

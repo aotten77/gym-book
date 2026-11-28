@@ -66,7 +66,39 @@ describe('GuidedStartPage', () => {
       '1 beidseitig',
     ]);
     expect(screen.getByRole('heading', { name: 'Yoga Abendflow' })).toBeTruthy();
-    expect(screen.getByText('Geführt · Yoga')).toBeTruthy();
+    expect(screen.getByText('Yoga', { exact: true })).toBeTruthy();
+    expect(screen.queryByText(/Geführt/)).toBeNull();
+  });
+
+  it('nennt über dem Namen nur die Art, bei Kraft „Kraft“', async () => {
+    await db.workoutTemplates.bulkAdd([
+      {
+        id: 'g2',
+        name: 'Beispiel-Kraft',
+        steps: [{ name: 'Beispiel-Übung', seconds: 60 }],
+        createdAt: STAMP,
+        updatedAt: STAMP,
+      },
+      {
+        id: 'g3',
+        name: 'Beispiel-Stairmaster',
+        category: 'stairmaster',
+        steps: [{ name: 'Beispiel-Intervall', seconds: 60 }],
+        createdAt: STAMP,
+        updatedAt: STAMP,
+      },
+    ]);
+
+    const strength = renderStart('g2');
+
+    expect(await screen.findByText('Kraft', { exact: true })).toBeTruthy();
+    expect(screen.queryByText(/Geführt/)).toBeNull();
+    strength.unmount();
+
+    renderStart('g3');
+
+    expect(await screen.findByText('Stairmaster', { exact: true })).toBeTruthy();
+    expect(screen.queryByText(/Geführt/)).toBeNull();
   });
 
   it('startet die Einheit und führt auf den Ablauf-Screen', async () => {

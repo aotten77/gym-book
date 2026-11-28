@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronRight, Play } from 'lucide-react';
 import { ActiveSessionHint } from '@/components/ActiveSessionHint';
 import { Alert } from '@/components/Alert';
-import { UnitKindIcon } from '@/components/icons/UnitKindIcon';
+import { UnitKindBadge } from '@/components/icons/UnitKindBadge';
 import { RunLogSheet } from '@/components/RunLogSheet';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Sheet } from '@/components/ui/Sheet';
@@ -210,7 +210,7 @@ export function NowSheet() {
           disabled={isStarting}
           onClick={() => handleTap(option)}
         >
-          <UnitKindIcon kind={option.kind} size={20} className="shrink-0 text-content-secondary" />
+          <UnitKindBadge kind={option.kind} />
           {/* Umbrechen statt `truncate`: bei 320px schnitte das die Unterzeile still ab. */}
           <span className="min-w-0 flex-1">
             <span className="block break-words font-semibold text-content">{option.name}</span>

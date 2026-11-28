@@ -279,6 +279,16 @@ test.describe('Jetzt-Sheet', () => {
     });
 
     expect(sticksOut).toEqual([]);
+
+    // Jede Workout-Zeile trägt das Zeichen ihrer Art im 44-px-Kreis wie im Plan.
+    const rows = sheet.locator('[data-now-section] li button');
+    const badges = sheet.locator('[data-now-section] li button [data-unit-badge]');
+
+    expect(await badges.count()).toBe(await rows.count());
+    for (const box of await badges.evaluateAll((items) => items.map((item) => item.getBoundingClientRect()))) {
+      expect(Math.round(box.width)).toBe(44);
+      expect(Math.round(box.height)).toBe(44);
+    }
   });
 
   test('bei 320px sind „Lauf eintragen“ und „Test erfassen“ nicht abgeschnitten', async ({ page }) => {

@@ -120,7 +120,8 @@ test.describe('Geführte Vorlage: Start-Screen', () => {
     expect(stage.inBody).toBe(true);
 
     await expect(page.getByRole('heading', { name: TEMPLATE_NAME })).toBeVisible();
-    await expect(page.getByText('Geführt · Yoga')).toBeVisible();
+    await expect(page.getByText('Yoga', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Geführt/)).toHaveCount(0);
 
     // Links die Schritte, bei einem beidseitigen die Seiten und „je Seite“-Dauer.
     const rows = page.locator('[data-guided-step]');
@@ -293,7 +294,12 @@ test.describe('Geführte Vorlage: Start-Screen', () => {
     await expect(page.getByRole('heading', { name: 'Übungen im Workout' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Hinzufügen' })).toHaveCount(0);
 
-    await page.getByRole('button', { name: /Start-Screen öffnen/ }).click();
+    // Über „Start-Screen öffnen“ steht die Art, nicht „Geführt“.
+    const startCard = page.getByRole('button', { name: /Start-Screen öffnen/ });
+
+    await expect(startCard).toContainText('Yoga');
+    await expect(startCard).not.toContainText('Geführt');
+    await startCard.click();
     await page.waitForURL(/#\/guided\//);
     await expect(page.locator('[data-guided-stage="start"]')).toBeVisible();
   });

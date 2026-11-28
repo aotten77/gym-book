@@ -131,6 +131,26 @@ describe('Bibliotheks-Import', () => {
     expect(await listLibraryImports()).toHaveLength(1);
   });
 
+  it('schreibt die Art Dehnen und Stairmaster', async () => {
+    await seedLibrary();
+    await applyLibraryImport(
+      parseLibraryImportPayload(
+        JSON.stringify({
+          schemaVersion: 1,
+          templates: [
+            { name: 'Beispiel-Dehnen', category: 'dehnen' },
+            { name: 'Beispiel-Stairmaster', category: 'stairmaster' },
+          ],
+        }),
+      ),
+    );
+
+    const byName = async (name: string) => db.workoutTemplates.where('name').equals(name).first();
+
+    expect((await byName('Beispiel-Dehnen'))?.category).toBe('dehnen');
+    expect((await byName('Beispiel-Stairmaster'))?.category).toBe('stairmaster');
+  });
+
   it('schreibt die Art Yoga und Faszien und stellt Kraft ohne Schlüssel wieder her', async () => {
     await seedLibrary();
 

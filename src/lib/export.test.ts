@@ -785,6 +785,43 @@ describe('restoreDatabaseSnapshot', () => {
     expect((await db.workoutSessions.get('session-1'))?.templateCategorySnapshot).toBe('mobility');
   });
 
+  it('trägt Dehnen und Stairmaster als Art und Snapshot durch', async () => {
+    const stamp = '2026-07-01T08:00:00.000Z';
+    const parsed = parseDatabaseSnapshot(
+      JSON.stringify(
+        createSnapshot({
+          workoutTemplates: [
+            { id: 'template-d', name: 'Beispiel-Dehnen', category: 'dehnen', createdAt: stamp, updatedAt: stamp },
+            {
+              id: 'template-s',
+              name: 'Beispiel-Stairmaster',
+              category: 'stairmaster',
+              createdAt: stamp,
+              updatedAt: stamp,
+            },
+          ],
+          workoutSessions: [
+            {
+              id: 'session-s',
+              templateId: 'template-s',
+              templateNameSnapshot: 'Beispiel-Stairmaster',
+              templateCategorySnapshot: 'stairmaster',
+              resolvedProgramWeek: 1,
+              startedAt: stamp,
+              status: 'completed',
+            },
+          ],
+        }),
+      ),
+    );
+
+    await restoreDatabaseSnapshot(parsed);
+
+    expect((await db.workoutTemplates.get('template-d'))?.category).toBe('dehnen');
+    expect((await db.workoutTemplates.get('template-s'))?.category).toBe('stairmaster');
+    expect((await db.workoutSessions.get('session-s'))?.templateCategorySnapshot).toBe('stairmaster');
+  });
+
   it('trägt Yoga und Faszien als Art und Snapshot durch', async () => {
     const stamp = '2026-07-01T08:00:00.000Z';
     const parsed = parseDatabaseSnapshot(

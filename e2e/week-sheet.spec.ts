@@ -77,6 +77,7 @@ test.describe('Wochen-Sheet', () => {
     await expect(page.locator('[data-week-tile="strength"]')).toBeVisible();
     await expect(page.locator('[data-week-tile="mobility"]')).toBeVisible();
     await expect(page.locator('[data-week-tile="run"]')).toBeVisible();
+    await expect(page.locator('[data-week-tile="stairmaster"]')).toBeVisible();
     await expect(sheet.getByRole('heading', { name: 'Vorgaben W1' })).toBeVisible();
     await expect(sheet.getByRole('heading', { name: 'Einheit A' })).toBeVisible();
     await expect(sheet.getByText('Nur zum Lesen.', { exact: false })).toBeVisible();
@@ -234,23 +235,109 @@ test.describe('Wochen-Sheet', () => {
     expect(await block.locator('[data-week-row]').count()).toBeGreaterThan(rowsBefore);
   });
 
-  test('läuft bei 320px nicht über', async ({ page }) => {
+  test('stellt die vier Kästen in zwei Spalten, Zahlen einer Reihe auf gleicher Höhe', async ({ page }) => {
+    await openCurrentWeekSheet(page);
+
+    const tiles = page.locator('[data-week-tile]');
+
+    await expect(tiles).toHaveCount(4);
+    expect(await tiles.evaluateAll((items) => items.map((item) => item.getAttribute('data-week-tile')))).toEqual([
+      'strength',
+      'mobility',
+      'run',
+      'stairmaster',
+    ]);
+
+    const boxes = await tiles.evaluateAll((items) =>
+      items.map((item) => {
+        const tile = item.getBoundingClientRect();
+        const count = item.querySelector('[data-tile-count]')?.getBoundingClientRect();
+
+        return { x: Math.round(tile.x), y: Math.round(tile.y), countY: count ? Math.round(count.y) : null };
+      }),
+    );
+
+    // Kraft | Mobility oben, Laufen | Stairmaster unten.
+    expect(boxes[0].y).toBe(boxes[1].y);
+    expect(boxes[2].y).toBe(boxes[3].y);
+    expect(boxes[2].y).toBeGreaterThan(boxes[0].y);
+    expect(boxes[0].x).toBe(boxes[2].x);
+    // Kraft hat eine Detailzeile (Volumen) oder nicht - die Zahl steht trotzdem gleich hoch.
+    expect(boxes[0].countY).not.toBeNull();
+    expect(boxes[0].countY).toBe(boxes[1].countY);
+    expect(boxes[2].countY).toBe(boxes[3].countY);
+  });
+
+  test('läuft bei 320px nicht über, auch mit zweistelligen Zahlen', async ({ page }) => {
+    // Zwölf Läufe diese Woche („0 / 12“) und zwölf nächste Woche („12 geplant“).
+    const runs = [];
+
+    for (let index = 0; index < 12; index += 1) {
+      runs.push({ date: await localDay(page, index % 7, true), run: { title: `Beispiel-Lauf ${index + 1}` } });
+      runs.push({ date: await localDay(page, 7 + (index % 7), true), run: { title: `Beispiel-Lauf ${index + 1}` } });
+    }
+
+    await importPlan(page, runs);
     await page.setViewportSize({ width: 320, height: 700 });
     await openCurrentWeekSheet(page);
 
-    const overflow = await page.evaluate(() => {
-      const tile = document.querySelector('[data-week-tile]');
-      const grid = tile?.parentElement;
-      const root = document.querySelector('[data-week-sheet]');
+    const measure = () =>
+      page.evaluate(() => {
+        const tile = document.querySelector('[data-week-tile]');
+        const grid = tile?.parentElement;
+        const root = document.querySelector('[data-week-sheet]');
+        const counts = [...document.querySelectorAll<HTMLElement>('[data-tile-count]')];
+        const titles = [...document.querySelectorAll<HTMLElement>('[data-week-tile] > p:first-child')];
 
-      return {
-        grid: grid ? grid.scrollWidth - grid.clientWidth : null,
-        root: root ? root.scrollWidth - root.clientWidth : null,
-      };
+        return {
+          titles: titles.map((title) => {
+            const box = title.parentElement as HTMLElement;
+            const style = getComputedStyle(box);
+            const inner = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+
+            return { text: title.textContent, over: title.scrollWidth - inner };
+          }),
+          grid: grid ? grid.scrollWidth - grid.clientWidth : null,
+          root: root ? root.scrollWidth - root.clientWidth : null,
+          counts: counts.map((count) => {
+            const box = count.parentElement as HTMLElement;
+            const style = getComputedStyle(box);
+            const inner = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+
+            return { text: count.textContent, over: count.scrollWidth - inner, lines: Math.round(count.offsetHeight / parseFloat(getComputedStyle(count).lineHeight)) };
+          }),
+        };
+      });
+
+    let result = await measure();
+
+    expect(result.grid).not.toBeNull();
+    expect(result.grid).toBeLessThanOrEqual(0);
+    expect(result.root).toBeLessThanOrEqual(0);
+    expect(result.counts.map((count) => count.text)).toContain('0 / 12');
+    expect(result.titles.map((title) => title.text)).toContain('Stairmaster');
+    for (const title of result.titles) {
+      expect(title.over, title.text ?? '').toBeLessThanOrEqual(0);
+    }
+    for (const count of result.counts) {
+      expect(count.over, count.text ?? '').toBeLessThanOrEqual(0);
+      expect(count.lines, count.text ?? '').toBe(1);
+    }
+
+    // Erledigte Läufe lassen sich hier nicht billig anlegen: die breiteste
+    // laufende Zählung wird deshalb in den echten Kasten geschrieben und gemessen.
+    await page.locator('[data-week-tile="run"] [data-tile-count]').evaluate((count) => {
+      count.textContent = '10 / 12';
     });
+    result = await measure();
+    expect(result.counts.find((count) => count.text === '10 / 12')?.over).toBeLessThanOrEqual(0);
 
-    expect(overflow.grid).not.toBeNull();
-    expect(overflow.grid).toBeLessThanOrEqual(0);
-    expect(overflow.root).toBeLessThanOrEqual(0);
+    await weekSheet(page).getByRole('button', { name: 'Nächste Woche' }).click();
+    await expect(page.locator('[data-week-tile="run"] [data-tile-count]')).toHaveText('12 geplant');
+    result = await measure();
+    for (const count of result.counts) {
+      expect(count.over, count.text ?? '').toBeLessThanOrEqual(0);
+      expect(count.lines, count.text ?? '').toBe(1);
+    }
   });
 });

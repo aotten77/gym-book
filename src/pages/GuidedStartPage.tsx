@@ -292,7 +292,7 @@ export function GuidedStartPage() {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className={CAPTION_CLASSES}>
-                {category === 'strength' ? 'Geführt' : `Geführt · ${describeWorkoutCategory(category)}`}
+                {describeWorkoutCategory(category)}
               </p>
               <h1 className="mt-[3px] break-words font-display text-[23px] font-extrabold leading-[1.06] tracking-[-0.04em]">
                 {template.name}

@@ -129,6 +129,19 @@ describe('buildNowSections', () => {
     expect(result.spontaneous).toHaveLength(3);
   });
 
+  it('trägt Dehnen und Stairmaster als Art der Zeile', () => {
+    const result = sections([], {
+      templates: [
+        ...templates,
+        { id: 'd', name: 'Beispiel-Dehnen', category: 'dehnen' },
+        { id: 's', name: 'Beispiel-Stairmaster', category: 'stairmaster', steps: [{ name: 'Beispiel-Intervall', seconds: 60 }] },
+      ],
+    });
+
+    expect(result.spontaneous.find((option) => option.templateId === 'd')?.kind).toBe('dehnen');
+    expect(result.spontaneous.find((option) => option.templateId === 's')?.kind).toBe('stairmaster');
+  });
+
   it('trägt Minuten, Übungszahl und die geführte Marke', () => {
     const result = sections([], {
       templates: [

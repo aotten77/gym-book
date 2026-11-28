@@ -381,6 +381,15 @@ test.describe('Plan als Zeitstrahl', () => {
 
     await expect(page.locator(`[data-timeline-day="${tomorrow}"] [data-day-unit]`)).toHaveCount(3);
 
+    // Das Zeichen jeder Einheit sitzt im 44-px-Kreis, auch bei 320 px.
+    const badges = page.locator(`[data-timeline-day="${tomorrow}"] [data-day-unit] [data-unit-badge]`);
+
+    await expect(badges).toHaveCount(3);
+    for (const box of await badges.evaluateAll((items) => items.map((item) => item.getBoundingClientRect()))) {
+      expect(Math.round(box.width)).toBe(44);
+      expect(Math.round(box.height)).toBe(44);
+    }
+
     const sizes = await page.locator('[data-timeline]').evaluate((element) => ({
       scrollWidth: element.scrollWidth,
       clientWidth: element.clientWidth,

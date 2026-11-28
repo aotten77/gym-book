@@ -245,6 +245,58 @@ describe('buildWeeklyVolume', () => {
     expect(weeks[0].strength.workSets).toBe(1);
   });
 
+  it('zählt Dehnen im Block Mobility', () => {
+    const weeks = buildWeeklyVolume({
+      ...empty,
+      sessions: [
+        session('d', new Date(2026, 9, 5, 18), new Date(2026, 9, 5, 18, 20), {
+          templateCategorySnapshot: 'dehnen',
+          guided: { steps: [{ name: 'Beispiel-Dehnen', seconds: 60 }], events: [] },
+        }),
+      ],
+      from: new Date(2026, 9, 5),
+      to: new Date(2026, 9, 5),
+    });
+
+    expect(weeks[0].mobility).toEqual({ sessions: 1, durationSeconds: 20 * 60 });
+    expect(weeks[0].stairmaster.sessions).toBe(0);
+  });
+
+  it('zählt Stairmaster im eigenen Block, nicht als Kraft oder Mobility', () => {
+    const weeks = buildWeeklyVolume({
+      ...empty,
+      sessions: [
+        session('s', new Date(2026, 9, 5, 18), new Date(2026, 9, 5, 18, 30), {
+          templateCategorySnapshot: 'stairmaster',
+          guided: { steps: [{ name: 'Beispiel-Intervall', seconds: 60 }], events: [] },
+        }),
+      ],
+      from: new Date(2026, 9, 5),
+      to: new Date(2026, 9, 5),
+    });
+
+    expect(weeks[0].stairmaster).toEqual({ sessions: 1, durationSeconds: 1800 });
+    expect(weeks[0].strength.sessions).toBe(0);
+    expect(weeks[0].mobility.sessions).toBe(0);
+  });
+
+  it('ein Stairmaster-Workout mit Sätzen trägt kein Kraftvolumen bei', () => {
+    const start = new Date(2026, 9, 5, 18);
+    const end = new Date(2026, 9, 5, 18, 40);
+    const weeks = buildWeeklyVolume({
+      sessions: [session('s', start, end, { templateCategorySnapshot: 'stairmaster' })],
+      sessionExercises: [exercise('e1', 's')],
+      setLogs: [setLog('l1', 'e1', { weight: 20, reps: 10 })],
+      runs: [],
+      from: start,
+      to: start,
+    });
+
+    expect(weeks[0].stairmaster).toEqual({ sessions: 1, durationSeconds: 2400 });
+    expect(weeks[0].strength.volumeKg).toBe(0);
+    expect(weeks[0].strength.workSets).toBe(0);
+  });
+
   it('Dauer ist Start bis Abschluss', () => {
     const weeks = buildWeeklyVolume({
       sessions: [session('k', new Date(2026, 9, 5, 18), new Date(2026, 9, 5, 19, 10))],
@@ -310,6 +362,7 @@ function week(overrides: Partial<WeekVolume> = {}): WeekVolume {
     weekStart: new Date(2026, 9, 5),
     strength: { sessions: 0, durationSeconds: 0, volumeKg: 0, workSets: 0 },
     mobility: { sessions: 0, durationSeconds: 0 },
+    stairmaster: { sessions: 0, durationSeconds: 0 },
     running: { runs: 0, distanceKm: 0, elevationGainM: 0, elevationIncomplete: false, durationSeconds: 0 },
     ...overrides,
   };
@@ -342,6 +395,13 @@ describe('describeWeekVolume', () => {
     expect(text.mobility).toBe('1 Einheit · 0:25 h');
   });
 
+  it('beschreibt Stairmaster', () => {
+    const text = describeWeekVolume(week({ stairmaster: { sessions: 2, durationSeconds: 2700 } }));
+
+    expect(text.stairmaster).toBe('2 Einheiten · 0:45 h');
+    expect(text.mobility).toBeUndefined();
+  });
+
   it('beschreibt Laufen', () => {
     const running = { runs: 2, distanceKm: 14.2, elevationGainM: 180, elevationIncomplete: false, durationSeconds: 4860 };
 
@@ -350,6 +410,13 @@ describe('describeWeekVolume', () => {
     expect(describeWeekVolume(week({ running: { ...running, elevationIncomplete: true } })).running).toContain(
       '≥ 180 HM',
     );
+  });
+});
+
+describe('hasTraining', () => {
+  it('eine Woche mit nur Stairmaster ist trainiert', () => {
+    expect(hasTraining(week({ stairmaster: { sessions: 1, durationSeconds: 600 } }))).toBe(true);
+    expect(hasTraining(week())).toBe(false);
   });
 });
 

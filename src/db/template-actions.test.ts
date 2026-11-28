@@ -56,6 +56,20 @@ describe('Art des Workouts: Yoga und Faszien', () => {
   });
 });
 
+describe('Art des Workouts: Dehnen und Stairmaster', () => {
+  it('speichert Dehnen und Stairmaster und entfernt die Art bei Kraft', async () => {
+    const templateId = await createTemplate({ name: 'Beispiel A', category: 'dehnen' });
+
+    expect((await db.workoutTemplates.get(templateId))?.category).toBe('dehnen');
+
+    await updateTemplate(templateId, { name: 'Beispiel A', category: 'stairmaster' });
+    expect((await db.workoutTemplates.get(templateId))?.category).toBe('stairmaster');
+
+    await updateTemplate(templateId, { name: 'Beispiel A', category: 'strength' });
+    expect('category' in ((await db.workoutTemplates.get(templateId)) ?? {})).toBe(false);
+  });
+});
+
 describe('deleteTemplate und der Plan', () => {
   it('deleteTemplate löscht nur offene Termine', async () => {
     const templateId = await createTemplate({ name: 'Einheit A' });

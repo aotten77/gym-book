@@ -1135,6 +1135,47 @@ describe('planLibraryImport - Art des Workouts', () => {
     expect(toFaszien.templates[0].values.category).toBe('faszien');
   });
 
+  it('legt Dehnen und Stairmaster an und meldet den Wechsel mit ihren Beschriftungen', () => {
+    const created = planLibraryImport(
+      buildPayload({
+        templates: [
+          { name: 'Beispiel-Dehnen', category: 'dehnen' },
+          { name: 'Beispiel-Stairmaster', category: 'stairmaster' },
+        ],
+      }),
+      emptyState(),
+    );
+    const changed = planLibraryImport(
+      buildPayload({ templates: [{ name: 'Einheit A', category: 'stairmaster' }] }),
+      emptyState({ templates: [{ ...buildTemplate('t1', 'Einheit A'), category: 'mobility' }] }),
+    );
+
+    expect(created.templates.map((entry) => entry.record?.category)).toEqual(['dehnen', 'stairmaster']);
+    expect(changed.templates[0].changes).toContainEqual({ field: 'Art', from: 'Mobility', to: 'Stairmaster' });
+    expect(changed.templates[0].values.category).toBe('stairmaster');
+  });
+
+  it('nimmt eine geführte Stairmaster-Vorlage mit durchlaufenden Intervallen an', () => {
+    const payload = parseLibraryImportPayload(
+      JSON.stringify({
+        schemaVersion: 1,
+        templates: [
+          {
+            name: 'Beispiel-Stairmaster',
+            category: 'stairmaster',
+            steps: [
+              { name: 'Beispiel-Intervall locker', seconds: 120 },
+              { name: 'Beispiel-Intervall zügig', seconds: 60, transitionSeconds: 1 },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(payload.templates?.[0].category).toBe('stairmaster');
+    expect(payload.templates?.[0].steps?.[1].transitionSeconds).toBe(1);
+  });
+
   it('nimmt Yoga und Faszien an, weist aber eine unbekannte Art mit Zeile ab', () => {
     const accepted = (category: string) =>
       parseLibraryImportPayload(

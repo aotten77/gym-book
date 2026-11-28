@@ -1,7 +1,7 @@
 /**
- * Die Regeln des Wochen-Sheets: drei Kacheln (Kraft, Mobility, Laufen) und die
- * Vorgaben-Blöcke der Woche. Yoga und Faszien zählen in der Kachel Mobility, wie
- * in der Wochenrechnung. Rein und ohne Uhr - "heute" kommt als `todayKey`
+ * Die Regeln des Wochen-Sheets: vier Kästen (Kraft, Mobility, Laufen,
+ * Stairmaster) und die Vorgaben-Blöcke der Woche. Yoga, Faszien und Dehnen
+ * zählen im Kasten Mobility, wie in der Wochenrechnung (`weekBlockOf`). Rein und ohne Uhr - "heute" kommt als `todayKey`
  * herein, die Woche als `CalendarWeek`.
  *
  * Geplant ist, was in der Woche *datiert* ist, in jedem Zustand; erledigt ist,
@@ -19,23 +19,26 @@ import {
   type CalendarWeek,
 } from '@/domain/training-calendar';
 import type { WeekVolume } from '@/domain/weekly-volume';
-import { resolveWorkoutCategory } from '@/domain/workout-category';
+import { resolveWorkoutCategory, weekBlockOf } from '@/domain/workout-category';
 import { formatDurationHours, formatNumber } from '@/lib/format';
 
-type TileKind = 'strength' | 'mobility' | 'run';
+type TileKind = 'strength' | 'mobility' | 'run' | 'stairmaster';
 
 export interface WeekSheetTile {
   kind: TileKind;
-  title: 'Kraft' | 'Mobility' | 'Laufen';
+  title: 'Kraft' | 'Mobility' | 'Laufen' | 'Stairmaster';
   count: string;
   detail?: string;
   done: boolean;
+  /** Woche in der Zukunft: `count` ist „{n} geplant“ und wird kleiner gesetzt. */
+  planned: boolean;
 }
 
 const TILES: { kind: TileKind; title: WeekSheetTile['title'] }[] = [
   { kind: 'strength', title: 'Kraft' },
   { kind: 'mobility', title: 'Mobility' },
   { kind: 'run', title: 'Laufen' },
+  { kind: 'stairmaster', title: 'Stairmaster' },
 ];
 
 interface BuildWeekSheetTilesInput {
@@ -46,9 +49,9 @@ interface BuildWeekSheetTilesInput {
   todayKey: string;
 }
 
-/** Die Kachel einer Einheit: Yoga und Faszien zählen wie Mobility. */
+/** Der Kasten einer Einheit: Läufe bei Laufen, Workouts nach ihrem Wochenblock. */
 function tileKindOf(kind: Exclude<CalendarUnitKind, 'test'>): TileKind {
-  return kind === 'strength' || kind === 'run' ? kind : 'mobility';
+  return kind === 'run' ? 'run' : weekBlockOf(kind);
 }
 
 function entryKind(
@@ -96,6 +99,7 @@ export function buildWeekSheetTiles({
         count: `${formatNumber(plannedOfKind.length)} geplant`,
         ...(kind === 'run' && plannedKm > 0 ? { detail: `${formatNumber(plannedKm)} km` } : {}),
         done: false,
+        planned: true,
       };
     }
 
@@ -105,11 +109,9 @@ export function buildWeekSheetTiles({
       const volumeKg = Math.round(volume?.strength.volumeKg ?? 0);
 
       detail = volumeKg > 0 ? `${formatNumber(volumeKg)} kg` : undefined;
-    } else if (kind === 'mobility') {
+    } else if (kind === 'mobility' || kind === 'stairmaster') {
       detail =
-        volume && volume.mobility.sessions > 0
-          ? formatDurationHours(volume.mobility.durationSeconds)
-          : undefined;
+        volume && volume[kind].sessions > 0 ? formatDurationHours(volume[kind].durationSeconds) : undefined;
     } else if (plannedKm > 0) {
       detail = `${formatNumber(doneKm)} / ${formatNumber(plannedKm)} km`;
     } else if (doneKm > 0) {
@@ -122,6 +124,7 @@ export function buildWeekSheetTiles({
       count: `${formatNumber(doneOfKind.length)} / ${formatNumber(plannedOfKind.length)}`,
       ...(detail === undefined ? {} : { detail }),
       done: doneOfKind.length > 0,
+      planned: false,
     };
   });
 }

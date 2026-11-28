@@ -15,7 +15,7 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { Alert } from '@/components/Alert';
 import { Empty } from '@/components/Empty';
-import { resolveWorkoutCategory, type WorkoutCategory } from '@/domain/workout-category';
+import { describeWorkoutCategory, resolveWorkoutCategory, type WorkoutCategory } from '@/domain/workout-category';
 import { Button, IconButton } from '@/components/ui/Button';
 import { CheckboxField, SelectField } from '@/components/ui/Field';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -717,7 +717,7 @@ export function TemplateDetailPage() {
 
         {isGuided ? (
           <NowCard
-            eyebrow="Geführt"
+            eyebrow={describeWorkoutCategory(template?.category)}
             title="Start-Screen öffnen"
             subtitle={describeGuidedFacts(template?.steps ?? []).join(' · ')}
             onClick={() => navigateToGuidedStart(navigate, templateId)}
@@ -786,6 +786,8 @@ export function TemplateDetailPage() {
               <option value="mobility">Mobility</option>
               <option value="yoga">Yoga</option>
               <option value="faszien">Faszien</option>
+              <option value="dehnen">Dehnen</option>
+              <option value="stairmaster">Stairmaster</option>
             </SelectField>
             {/* Wann das Workout stattfindet, steht als Termin im Plan - nicht am Workout. */}
             <Link

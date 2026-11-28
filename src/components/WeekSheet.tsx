@@ -237,24 +237,34 @@ export function WeekSheet({ weekKey, onChangeWeek, onClose }: WeekSheetProps) {
     >
       {current && week ? (
         <div data-week-sheet={weekKey ?? ''} className="min-w-0 space-y-4">
-          <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-3">
+          {/* Immer 2 × 2, auch bei 320 px. Unter 375 px werden Zahl und Innenabstand
+              kleiner: sonst passte „10 / 12“ nicht in einen halben Kasten. */}
+          <div className="grid grid-cols-2 gap-2.5">
             {tiles.map((tile) => (
               <div
                 key={tile.kind}
                 data-week-tile={tile.kind}
                 data-tile-done={tile.done ? '' : undefined}
                 className={cn(
-                  'min-w-0 px-3 py-2',
+                  'min-h-[132px] min-w-0 px-3.5 pb-[18px] pt-4 min-[375px]:px-[18px]',
                   tile.done ? DONE_SURFACE : 'rounded-card border border-line bg-surface text-content',
                 )}
               >
-                <p className="flex items-center gap-1.5 text-xs font-bold">
-                  <UnitKindIcon kind={tile.kind} size={15} />
+                <p className="flex items-center gap-1.5 text-[14px] font-bold min-[375px]:gap-2 min-[375px]:text-[15px]">
+                  <UnitKindIcon kind={tile.kind} size={20} className="shrink-0" />
                   {tile.title}
                 </p>
-                <p className="mt-1 font-display text-xl font-bold tabular-nums tracking-tight">{tile.count}</p>
+                <p
+                  data-tile-count=""
+                  className={cn(
+                    'mt-4 whitespace-nowrap font-display font-bold leading-none tracking-[-0.02em] tabular-nums',
+                    tile.planned ? 'text-[22px] min-[375px]:text-[26px]' : 'text-[32px] min-[375px]:text-[40px]',
+                  )}
+                >
+                  {tile.count}
+                </p>
                 {tile.detail ? (
-                  <p className={cn('text-xs tabular-nums', tile.done ? 'opacity-75' : 'text-content-muted')}>
+                  <p className={cn('mt-1.5 text-sm tabular-nums', tile.done ? 'opacity-75' : 'text-content-muted')}>
                     {tile.detail}
                   </p>
                 ) : null}

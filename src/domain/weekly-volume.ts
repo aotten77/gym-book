@@ -1,6 +1,6 @@
 /**
  * Die Wochenrechnung: was in einer Kalenderwoche trainiert wurde, getrennt
- * nach Kraft, Mobility (mit Yoga und Faszien) und Laufen.
+ * nach Kraft, Mobility (mit Yoga, Faszien und Dehnen), Stairmaster und Laufen.
  *
  * Eine Rechnung, drei Leser. Der Verlauf, das Wochen-Sheet und die Spalte in
  * `wochen.csv` des Analyse-Exports lesen alle dieselben `WeekVolume`-Zeilen;
@@ -17,8 +17,9 @@
  * Das Kraftvolumen zählt nur Übungen, deren Modus Wiederholungen kennt
  * (`supportsReps`) - wie die Spalte `volumen` in `sessions.csv`. Kilo mal
  * Sekunden ist kein Kilogramm Bewegung; einen Haltesatz mit 20 kg dazuzuzählen
- * würde die Summe verfälschen. Mobility, Yoga und Faszien tragen nur Einheiten
- * und Dauer bei und stehen zusammen im Block `mobility`.
+ * würde die Summe verfälschen. Mobility, Yoga, Faszien und Dehnen tragen nur
+ * Einheiten und Dauer bei und stehen zusammen im Block `mobility`; Stairmaster
+ * genauso, aber im eigenen Block `stairmaster` (Zuordnung: `weekBlockOf`).
  *
  * Wochen werden über `setDate(+7)` weitergezählt, nie über Millisekunden: eine
  * Woche über die Zeitumstellung hat 167 oder 169 Stunden.
@@ -28,15 +29,17 @@ import { parseLocalDate, startOfCalendarWeek } from '@/domain/calendar-week';
 import type { RunLog, WorkoutSession, WorkoutSessionExercise, WorkoutSetLog } from '@/domain/models';
 import { supportsReps } from '@/domain/tracking';
 import { sumWorkVolume } from '@/domain/volume';
-import { resolveWorkoutCategory } from '@/domain/workout-category';
+import { weekBlockOf } from '@/domain/workout-category';
 import { formatDurationHours, formatNumber } from '@/lib/format';
 
 export interface WeekVolume {
   /** Montag 00:00 Ortszeit. */
   weekStart: Date;
   strength: { sessions: number; durationSeconds: number; volumeKg: number; workSets: number };
-  /** Mobility, Yoga und Faszien zusammen: Einheiten ohne Kraftvolumen. */
+  /** Mobility, Yoga, Faszien und Dehnen zusammen: Einheiten ohne Kraftvolumen. */
   mobility: { sessions: number; durationSeconds: number };
+  /** Stairmaster: Einheiten ohne Kraftvolumen, getrennt von Mobility. */
+  stairmaster: { sessions: number; durationSeconds: number };
   running: {
     runs: number;
     distanceKm: number;
@@ -61,6 +64,7 @@ function emptyWeek(weekStart: Date): WeekVolume {
     weekStart,
     strength: { sessions: 0, durationSeconds: 0, volumeKg: 0, workSets: 0 },
     mobility: { sessions: 0, durationSeconds: 0 },
+    stairmaster: { sessions: 0, durationSeconds: 0 },
     running: { runs: 0, distanceKm: 0, elevationGainM: 0, elevationIncomplete: false, durationSeconds: 0 },
   };
 }
@@ -143,9 +147,11 @@ export function buildWeeklyVolume(input: WeeklyVolumeInput): WeekVolume[] {
       Math.round((completedAt.getTime() - new Date(session.startedAt).getTime()) / 1000),
     );
 
-    if (resolveWorkoutCategory(session.templateCategorySnapshot) !== 'strength') {
-      week.mobility.sessions += 1;
-      week.mobility.durationSeconds += durationSeconds;
+    const block = weekBlockOf(session.templateCategorySnapshot);
+
+    if (block !== 'strength') {
+      week[block].sessions += 1;
+      week[block].durationSeconds += durationSeconds;
       continue;
     }
 
@@ -184,16 +190,33 @@ export function buildWeeklyVolume(input: WeeklyVolumeInput): WeekVolume[] {
 }
 
 export function hasTraining(week: WeekVolume): boolean {
-  return week.strength.sessions > 0 || week.mobility.sessions > 0 || week.running.runs > 0;
+  return (
+    week.strength.sessions > 0 ||
+    week.mobility.sessions > 0 ||
+    week.stairmaster.sessions > 0 ||
+    week.running.runs > 0
+  );
 }
 
 function unitCount(count: number, singular: string, plural: string) {
   return `${formatNumber(count)} ${count === 1 ? singular : plural}`;
 }
 
-export function describeWeekVolume(week: WeekVolume): { strength?: string; mobility?: string; running?: string } {
-  const result: { strength?: string; mobility?: string; running?: string } = {};
-  const { strength, mobility, running } = week;
+export interface WeekVolumeLines {
+  strength?: string;
+  mobility?: string;
+  stairmaster?: string;
+  running?: string;
+}
+
+/** Einheiten und Dauer - die Zeile für Mobility und Stairmaster. */
+function describeUnitsWithDuration({ sessions, durationSeconds }: { sessions: number; durationSeconds: number }) {
+  return [unitCount(sessions, 'Einheit', 'Einheiten'), formatDurationHours(durationSeconds)].join(' · ');
+}
+
+export function describeWeekVolume(week: WeekVolume): WeekVolumeLines {
+  const result: WeekVolumeLines = {};
+  const { strength, mobility, stairmaster, running } = week;
 
   if (strength.sessions > 0) {
     result.strength = [
@@ -205,10 +228,11 @@ export function describeWeekVolume(week: WeekVolume): { strength?: string; mobil
   }
 
   if (mobility.sessions > 0) {
-    result.mobility = [
-      unitCount(mobility.sessions, 'Einheit', 'Einheiten'),
-      formatDurationHours(mobility.durationSeconds),
-    ].join(' · ');
+    result.mobility = describeUnitsWithDuration(mobility);
+  }
+
+  if (stairmaster.sessions > 0) {
+    result.stairmaster = describeUnitsWithDuration(stairmaster);
   }
 
   if (running.runs > 0) {

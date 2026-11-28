@@ -1,6 +1,6 @@
 import { ChevronRight, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { UnitKindIcon } from '@/components/icons/UnitKindIcon';
+import { UnitKindBadge } from '@/components/icons/UnitKindBadge';
 import { NowCard } from '@/components/ui/StatusCard';
 import type { PlanEntryState } from '@/domain/plan';
 import type { CalendarUnit } from '@/domain/training-calendar';
@@ -85,15 +85,7 @@ export function TimelineUnitRow({
   const className = cn(ROW_BASE, done ? 'bg-success text-success-contrast' : 'border border-line bg-surface');
   const content = (
     <>
-      <span
-        aria-hidden="true"
-        className={cn(
-          'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
-          done ? 'bg-success-contrast/15' : 'border-2 border-accent text-content',
-        )}
-      >
-        <UnitKindIcon kind={unit.kind} size={18} />
-      </span>
+      <UnitKindBadge kind={unit.kind} done={done} />
       <span className="min-w-0 flex-1">
         <span className={cn('block truncate text-sm font-semibold', done ? '' : 'text-content')}>
           {unit.name}
