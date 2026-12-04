@@ -11,6 +11,7 @@ import {
   Play,
   SkipBack,
   SkipForward,
+  Square,
   Volume2,
   VolumeX,
   X,
@@ -36,6 +37,7 @@ import {
 import {
   GUIDED_EXTEND_SECONDS,
   deriveGuidedRunState,
+  keepsAnnouncement,
   type GuidedRunState,
 } from "@/domain/guided-run";
 import { GUIDED_ANNOUNCEMENT_DELAY_SECONDS } from "@/domain/guided-announcements";
@@ -84,7 +86,8 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * 56;
  *
  * Pause hält die Zeit an (Ereignisse, nicht Zustand im Screen) und zeigt den
  * Pause-Screen mit Weiter, Schritt neu starten und - nach Rückfrage - Einheit
- * beenden, das abbricht und den Plan-Termin offen lässt.
+ * beenden, das abbricht und den Plan-Termin offen lässt. „Beenden“ in der
+ * Kopfzeile des Ablaufs führt direkt dorthin: Pause plus dieselbe Rückfrage.
  *
  * Stimme + Ton: nach dem Signal kommt die Ansage der nächsten Übung (zu Beginn
  * die der ersten), am Ende „Geschafft.“. Die MP3s werden beim Öffnen des
@@ -232,13 +235,28 @@ function GuidedRunScreen({
 
   /*
    * Ein neuer Abschnitt, eine Pause oder „Nur Ton“ macht die laufende Ansage
-   * hinfällig - eine Anleitung liefe sonst in den nächsten Abschnitt. Steht
-   * vor der Ansage-Wirkung: beim Abschnittswechsel erst stoppen, dann die
-   * neue spielen. Nach einer Pause wird die Anleitung nicht wiederholt.
+   * hinfällig - außer im natürlichen Lauf vom Wechsel in die Übung dahinter
+   * (`keepsAnnouncement`): dort spricht die Anleitung in die Übung hinein,
+   * bis deren Ende, ein Sprung oder eine Pause sie stoppt. Steht vor der
+   * Ansage-Wirkung: beim Abschnittswechsel erst stoppen, dann die neue
+   * spielen. Nach einer Pause wird die Anleitung nicht wiederholt.
    */
+  const lastPosition = useRef({ sectionIndex: state.sectionIndex, phase: state.phase });
+
+  useEffect(() => {
+    const prev = lastPosition.current;
+    const next = { sectionIndex: state.sectionIndex, phase: state.phase };
+
+    lastPosition.current = next;
+
+    if (!keepsAnnouncement(prev, next)) {
+      stopAnnouncement();
+    }
+  }, [state.sectionIndex, state.phase]);
+
   useEffect(() => {
     stopAnnouncement();
-  }, [state.sectionIndex, state.phase, audioMode]);
+  }, [audioMode]);
 
   useEffect(() => () => stopAnnouncement(), []);
 
@@ -301,6 +319,12 @@ function GuidedRunScreen({
     canUseVoice: isVoiceAvailable,
     onToggle: toggleAudioMode,
   };
+
+  /** „Beenden“ im Ablauf: hält die Zeit an und stellt die Rückfrage im Pause-Screen. */
+  function askEnd() {
+    control("pause");
+    setIsEndAsked(true);
+  }
 
   function endRun() {
     setIsEndAsked(false);
@@ -449,6 +473,7 @@ function GuidedRunScreen({
           state={state}
           stepCount={guided.steps.length}
           onClose={handleClose}
+          onEnd={askEnd}
           audio={audioPill}
         />
 
@@ -595,16 +620,21 @@ const ROUND_ICON_CLASSES =
 const SOFT_BUTTON_CLASSES =
   "rounded-full text-stage-fg hover:bg-stage-fg/20 focus-visible:ring-stage-fg focus-visible:ring-offset-stage-bg";
 
-/** Die Kopfzeile von Ablauf und Pause: Verkleinern, Fortschritt, Restzeit. */
+/**
+ * Die Kopfzeile von Ablauf und Pause: Verkleinern, Fortschritt, Restzeit,
+ * Audio und - nur im Ablauf - „Beenden“ (der Pause-Screen hat seinen eigenen).
+ */
 function RunTop({
   state,
   stepCount,
   onClose,
+  onEnd,
   audio,
 }: {
   state: GuidedRunState;
   stepCount: number;
   onClose: () => void;
+  onEnd?: () => void;
   audio: AudioPillProps;
 }) {
   return (
@@ -624,9 +654,24 @@ function RunTop({
         {describeMeta(state, stepCount)}
       </span>
       <AudioPill {...audio} />
+      {onEnd ? (
+        <button
+          type="button"
+          data-guided-end-button
+          onClick={onEnd}
+          className={TOP_PILL_CLASSES}
+        >
+          <Square size={11} fill="currentColor" aria-hidden="true" />
+          Beenden
+        </button>
+      ) : null}
     </div>
   );
 }
+
+/** Die leisen Pillen der Kopfzeile: Audio und Beenden, mindestens 44 px hoch. */
+const TOP_PILL_CLASSES =
+  "inline-flex min-h-touch items-center gap-1.5 whitespace-nowrap rounded-full bg-stage-fg/10 px-2.5 text-[11px] font-bold text-stage-fg hover:bg-stage-fg/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stage-fg focus-visible:ring-offset-2 focus-visible:ring-offset-stage-bg disabled:cursor-not-allowed disabled:opacity-45";
 
 interface AudioPillProps {
   audioMode: GuidedAudioMode;
@@ -651,7 +696,7 @@ function AudioPill({ audioMode, canUseVoice, onToggle }: AudioPillProps) {
       aria-label={isVoice ? "Stimme + Ton, tippen für Nur Ton" : "Nur Ton, tippen für Stimme + Ton"}
       disabled={!isVoice && !canUseVoice}
       onClick={onToggle}
-      className="inline-flex min-h-touch items-center gap-1.5 whitespace-nowrap rounded-full bg-stage-fg/10 px-2.5 text-[11px] font-bold text-stage-fg hover:bg-stage-fg/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stage-fg focus-visible:ring-offset-2 focus-visible:ring-offset-stage-bg disabled:cursor-not-allowed disabled:opacity-45"
+      className={TOP_PILL_CLASSES}
     >
       <Icon size={13} aria-hidden="true" />
       {isVoice ? "Stimme + Ton" : "Nur Ton"}

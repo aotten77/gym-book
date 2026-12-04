@@ -4,7 +4,9 @@ import {
   describeSpokenDuration,
   applyGuidance,
   GUIDED_DONE_TEXT,
-  guidanceTransitionSeconds,
+  GUIDED_GUIDANCE_TRANSITION_SECONDS,
+  GUIDED_SWITCH_TEXT,
+  optionalAnnouncementTexts,
   requiredAnnouncementTexts,
   requiredGuidanceTexts,
 } from '@/domain/guided-announcements';
@@ -48,7 +50,7 @@ describe('buildNextAnnouncement', () => {
 });
 
 describe('requiredAnnouncementTexts', () => {
-  it('liefert je Übungsabschnitt einen Satz plus „Geschafft.“, ohne Duplikate', () => {
+  it('liefert je Übung einen Satz plus „Geschafft.“, ohne Duplikate und ohne rechte Seite', () => {
     const texts = requiredAnnouncementTexts([
       { name: 'Kindhaltung', seconds: 60 },
       { name: 'Taube', seconds: 150, bothSides: true },
@@ -58,9 +60,21 @@ describe('requiredAnnouncementTexts', () => {
     expect(texts).toEqual([
       'Als Nächstes: Kindhaltung, 60 Sekunden',
       'Als Nächstes: Taube, links, 75 Sekunden',
-      'Als Nächstes: Taube, rechts, 75 Sekunden',
       GUIDED_DONE_TEXT,
     ]);
+  });
+});
+
+describe('optionalAnnouncementTexts', () => {
+  it('liefert „Wechsel.“ nur, wenn ein Schritt beidseitig ist', () => {
+    expect(GUIDED_SWITCH_TEXT).toBe('Wechsel.');
+    expect(
+      optionalAnnouncementTexts([
+        { name: 'Beispiel A', seconds: 40 },
+        { name: 'Beispiel C', seconds: 60, bothSides: true },
+      ]),
+    ).toEqual([GUIDED_SWITCH_TEXT]);
+    expect(optionalAnnouncementTexts([{ name: 'Beispiel A', seconds: 40 }])).toEqual([]);
   });
 });
 
@@ -112,14 +126,6 @@ describe('requiredGuidanceTexts', () => {
   });
 });
 
-describe('guidanceTransitionSeconds', () => {
-  it('rundet 0,7 s + Dauer + 4 s auf und hält den geplanten Wechsel als Untergrenze', () => {
-    expect(guidanceTransitionSeconds(5, 12_000)).toBe(17); // 16,7 → 17
-    expect(guidanceTransitionSeconds(5, 12_400)).toBe(18); // 17,1 → 18
-    expect(guidanceTransitionSeconds(20, 3_000)).toBe(20);
-  });
-});
-
 describe('applyGuidance', () => {
   const steps = [
     { name: 'Beispiel A', seconds: 40, guidance: GUIDE },
@@ -128,7 +134,7 @@ describe('applyGuidance', () => {
   ];
   const texts = requiredGuidanceTexts(steps).map((entry) => entry.text);
 
-  it('setzt guidanceSeconds nur an Schritten mit Anleitung', () => {
+  it('setzt an Schritten mit Anleitung fest 5 s, gleich wie lang der Satz ist - eine geplante Pause bleibt', () => {
     const result = applyGuidance(
       steps,
       new Map([
@@ -136,7 +142,9 @@ describe('applyGuidance', () => {
         [texts[1], 12_000],
       ]),
     );
-    expect(result?.map((step) => step.guidanceSeconds)).toEqual([17, 25, undefined]);
+    expect(GUIDED_GUIDANCE_TRANSITION_SECONDS).toBe(5);
+    // Beispiel B plant 25 s: eine Pause, die bleibt, wie sie ist.
+    expect(result?.map((step) => step.guidanceSeconds)).toEqual([5, 25, undefined]);
     expect(steps[0]).not.toHaveProperty('guidanceSeconds');
   });
 

@@ -6,6 +6,7 @@ import {
   deriveGuidedRunState,
   guidedRunEndsAt,
   isGuidedSession,
+  keepsAnnouncement,
 } from "@/domain/guided-run";
 import type { GuidedEvent, GuidedStep } from "@/domain/models";
 
@@ -935,10 +936,10 @@ describe("fällige Ansage", () => {
     });
   });
 
-  it("nennt nach der linken Seite die rechte", () => {
+  it("sagt nach der linken Seite nur „Wechsel.“", () => {
     expect(deriveGuidedRunState(STEPS, START, at(40.5)).dueAnnouncement).toMatchObject({
       key: "announce:exercise-end:3",
-      text: "Als Nächstes: Taube, rechts, 20 Sekunden",
+      text: "Wechsel.",
     });
   });
 
@@ -1057,5 +1058,33 @@ describe("fällige Ansage", () => {
       key: "announce:jump:1",
       text: "Geschafft.",
     });
+  });
+});
+
+describe("keepsAnnouncement", () => {
+  it("lässt die Anleitung vom Wechsel in die Übung dahinter weiterlaufen", () => {
+    expect(
+      keepsAnnouncement({ sectionIndex: 0, phase: "transition" }, { sectionIndex: 1, phase: "exercise" }),
+    ).toBe(true);
+  });
+
+  it("stoppt am Ende einer Übung, bei Sprung, Pause und Weiter", () => {
+    // Ende der Übung: Signal und nächste Ansage lösen sie ab.
+    expect(
+      keepsAnnouncement({ sectionIndex: 1, phase: "exercise" }, { sectionIndex: 2, phase: "transition" }),
+    ).toBe(false);
+    // Überspringen aus dem Wechsel landet nie im direkt folgenden Abschnitt.
+    expect(
+      keepsAnnouncement({ sectionIndex: 2, phase: "transition" }, { sectionIndex: 4, phase: "exercise" }),
+    ).toBe(false);
+    expect(
+      keepsAnnouncement({ sectionIndex: 1, phase: "exercise" }, { sectionIndex: 1, phase: "paused" }),
+    ).toBe(false);
+    expect(
+      keepsAnnouncement({ sectionIndex: 1, phase: "paused" }, { sectionIndex: 1, phase: "exercise" }),
+    ).toBe(false);
+    expect(
+      keepsAnnouncement({ sectionIndex: 0, phase: "paused" }, { sectionIndex: 1, phase: "exercise" }),
+    ).toBe(false);
   });
 });

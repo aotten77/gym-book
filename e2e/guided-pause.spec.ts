@@ -166,6 +166,47 @@ test.describe('Geführte Einheit: Pause, Beenden, Verkleinern', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Beenden im Ablauf hält die Zeit an, fragt nach und bricht ab', async ({ page }) => {
+    const errors = collectPageErrors(page);
+
+    await importGuidedTemplate(page);
+    await startRun(page);
+
+    // Schon im Wechsel vor der ersten Übung da - und groß genug für den Daumen.
+    const endButton = page.getByRole('button', { name: 'Beenden', exact: true });
+
+    await expect(run(page)).toHaveAttribute('data-guided-phase', 'transition');
+    await expect(endButton).toBeVisible();
+    expect((await endButton.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+
+    await page.clock.runFor(6500);
+    await expect(run(page)).toHaveAttribute('data-guided-phase', 'exercise');
+    await endButton.click();
+
+    const dialog = page.getByRole('dialog', { name: 'Einheit beenden?' });
+
+    await expect(dialog).toBeVisible();
+    await expect(run(page)).toHaveAttribute('data-guided-phase', 'paused');
+
+    // Die Rückfrage hält die Zeit an: eine Minute später steht dieselbe Restzeit.
+    const remaining = await run(page).getAttribute('data-guided-remaining');
+
+    await page.clock.runFor(60_000);
+    await expect(run(page)).toHaveAttribute('data-guided-remaining', remaining ?? '');
+
+    await dialog.getByRole('button', { name: 'Einheit beenden' }).click();
+    await page.waitForURL(/#\/$/);
+    await page.waitForTimeout(800);
+    await expect(page.getByText('Training läuft')).toHaveCount(0);
+    await expect(
+      page
+        .locator(`[data-timeline-day="${localDateKey()}"] [data-plan-entry]`)
+        .filter({ hasText: TEMPLATE_NAME }),
+    ).toHaveAttribute('data-plan-entry-state', 'offen');
+
+    expect(errors).toEqual([]);
+  });
+
   test('das X verkleinert auch aus der Pause, die Leiste führt zurück, die Pause bleibt', async ({
     page,
   }) => {

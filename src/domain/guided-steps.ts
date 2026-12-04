@@ -112,8 +112,9 @@ export function isGuidedPause(steps: readonly GuidedStep[], stepIndex: number): 
  * Vor jedem Schritt steht ein Wechsel: vor dem ersten fest 5 Sekunden, vor
  * jedem weiteren die `transitionSeconds` dieses Schritts (Standard 5) - außer
  * bei `guidanceSeconds`: trägt ein Schritt im Snapshot dieses Feld, wird dort
- * die Anleitung gesprochen und der Wechsel ist so lang wie sie, auch beim
- * ersten Schritt. Ein beidseitiger Schritt wird links, 3 Sekunden
+ * die Anleitung gesprochen und der Wechsel dauert so lange, auch beim ersten
+ * Schritt (heute fest 5 s; ältere Einheiten tragen die damals gemessene
+ * Länge der Anleitung). Ein beidseitiger Schritt wird links, 3 Sekunden
  * Seitenwechsel, rechts - jede Seite mit der Hälfte der Dauer des Schritts
  * (`guidedSideSeconds`). Nach dem letzten Schritt folgt
  * nichts: das Ende ist ein Ereignis (Signal und „Geschafft.“), kein Abschnitt.
@@ -189,7 +190,7 @@ export function describeGuidedSteps(steps: readonly GuidedStep[]): string {
  * Zahl der beidseitigen steht nur da, wo es welche gibt.
  *
  * `totalSeconds` ersetzt die aus den Schritten gerechnete Dauer - mit
- * Anleitung kommt sie aus den gemessenen Ansagen; `withGuidance` sagt es dazu.
+ * Anleitung die mit ihren festen Wechseln; `withGuidance` sagt es dazu.
  */
 export function describeGuidedFacts(
   steps: readonly GuidedStep[],

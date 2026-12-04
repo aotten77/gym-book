@@ -6,7 +6,7 @@ import {
 } from "@/domain/guided-steps";
 import {
   GUIDED_DONE_TEXT,
-  buildNextAnnouncement,
+  announcementTextFor,
 } from "@/domain/guided-announcements";
 import type {
   GuidedEvent,
@@ -454,6 +454,24 @@ export function addGuidedEvent(
 }
 
 /**
+ * Darf die laufende Ansage beim Übergang von `prev` nach `next` weiterlaufen?
+ * Nur im natürlichen Lauf vom Wechsel (oder Seitenwechsel) in die Übung
+ * direkt dahinter - auch per „Sofort starten“: so spricht die Anleitung in
+ * die Übung hinein, statt sie aufzuhalten. Jeder andere Wechsel von Abschnitt
+ * oder Phase (Ende der Übung, Sprung, Pause, Weiter) stoppt sie.
+ */
+export function keepsAnnouncement(
+  prev: { sectionIndex: number; phase: GuidedPhase },
+  next: { sectionIndex: number; phase: GuidedPhase },
+): boolean {
+  return (
+    prev.phase === "transition" &&
+    next.phase === "exercise" &&
+    next.sectionIndex === prev.sectionIndex + 1
+  );
+}
+
+/**
  * Der Zeitpunkt (ms), an dem die Einheit ohne weitere Eingriffe endet - `null`
  * vor dem Start und solange sie pausiert ist.
  */
@@ -550,7 +568,8 @@ function findDueSignal(
  * davor), ein Sprung durch Überspringen oder Zurück (die Übung, in die er
  * führt, ohne Signal davor; endet die Einheit damit, „Geschafft.“) und das
  * Ende einer Übung, gleichzeitig mit ihrem Signal (die nächste Übung samt
- * Seite, nach der letzten „Geschafft.“). Der Schlüssel trägt wie der des
+ * Seite, vor der rechten Seite nur „Wechsel.“, nach der letzten
+ * „Geschafft.“). Der Schlüssel trägt wie der des
  * Signals die Nummer nach Neustart oder Zurück, der eines Sprungs dessen
  * Nummer. Eine übersprungene Übung endet nie und sagt an ihrem Ende nichts an.
  */
@@ -570,7 +589,7 @@ function findDueAnnouncement(
     );
 
     return next
-      ? buildNextAnnouncement(steps[next.stepIndex], next.side)
+      ? announcementTextFor(steps[next.stepIndex], next.side)
       : GUIDED_DONE_TEXT;
   };
 

@@ -294,6 +294,54 @@ describe('Ansagen einer laufenden Einheit (Schritt-Snapshot)', () => {
   });
 });
 
+describe('„Wechsel.“ vor der rechten Seite', () => {
+  const S: GuidedStep[] = [
+    { name: 'Beispiel A', seconds: 40 },
+    { name: 'Beispiel C', seconds: 60, bothSides: true },
+  ];
+  const SWITCH = 'Wechsel.';
+
+  it('wird mit erzeugt, statt des Satzes für die rechte Seite', async () => {
+    await seed('s', S);
+    await saveApiKey(KEY);
+    const texts: string[] = [];
+    await generateAnnouncements(['s'], {
+      synth: async ({ text }) => {
+        texts.push(text);
+        return blob();
+      },
+      isOnline: ONLINE,
+    });
+
+    expect(texts).toContain(SWITCH);
+    expect(texts.some((text) => text.includes('rechts'))).toBe(false);
+    expect((await loadAnnouncementAudio(S))?.has(SWITCH)).toBe(true);
+  });
+
+  it('sperrt „Stimme + Ton“ nicht, wenn er fehlt, und wird beim nächsten Lauf nachgeholt', async () => {
+    await seed('s', S);
+    await saveApiKey(KEY);
+    await generateAnnouncements(['s'], { synth: async () => blob(), isOnline: ONLINE });
+    await db.announcements.delete(announcementKey(SWITCH, VOICE));
+
+    expect(await getAnnouncementAvailability('s')).toMatchObject({ total: 3, missing: 0, complete: true });
+    expect(await getStepsAnnouncementAvailability(S)).toMatchObject({ complete: true });
+
+    const audio = await loadAnnouncementAudio(S);
+
+    expect(audio).not.toBeNull();
+    expect(audio!.has(SWITCH)).toBe(false);
+
+    const synth = vi.fn(async () => blob());
+
+    expect(await generateAnnouncements(['s'], { synth, isOnline: ONLINE })).toMatchObject({
+      status: 'complete',
+      generated: 1,
+    });
+    expect(synth).toHaveBeenCalledWith(expect.objectContaining({ text: SWITCH }));
+  });
+});
+
 describe('Anleitung', () => {
   const GUIDE = 'Erfundener Beispieltext zum Einstieg.';
   const G: GuidedStep[] = [
@@ -360,11 +408,11 @@ describe('Anleitung', () => {
       measure: async () => 12_000,
     });
 
-    // Wechsel 17 + 40 + Wechsel 5 + 30 = 92
+    // Mit Anleitung fest 5 s, gleich wie lang der Satz ist: 5 + 40 + Wechsel 5 + 30 = 80
     expect((await getAnnouncementAvailability('g')).guidance).toEqual({
       available: true,
       complete: true,
-      totalSeconds: 92,
+      totalSeconds: 80,
     });
   });
 
@@ -416,11 +464,11 @@ describe('Anleitung', () => {
     });
 
     expect(texts).toContain(`Als Nächstes: Beispiel A, 20 Sekunden. ${GUIDE}`);
-    // Wechsel 17 + 20 + Wechsel 5 + 30 = 72
+    // 5 + 20 + Wechsel 5 + 30 = 60
     expect((await getAnnouncementAvailability('g', IN_PHASE)).guidance).toEqual({
       available: true,
       complete: true,
-      totalSeconds: 72,
+      totalSeconds: 60,
     });
   });
 

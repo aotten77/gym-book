@@ -840,7 +840,8 @@ describe("startGuidedSession mit Anleitung", () => {
     const id = await startGuidedSession("g", { now: DO, audioMode: "voice", guidance: true });
     const steps = (await db.workoutSessions.get(id))?.guided?.steps ?? [];
 
-    expect(steps[0].guidanceSeconds).toBe(17);
+    // Fest 5 s, auch wenn der Satz 12 s lang ist: die Anleitung spricht in die Übung hinein.
+    expect(steps[0].guidanceSeconds).toBe(5);
     expect("guidanceSeconds" in steps[1]).toBe(false);
     expect((await readSettings())?.guidedGuidance).toBe(true);
   });
@@ -878,10 +879,10 @@ describe("startGuidedSession mit Anleitung", () => {
 
     const id = await startGuidedSession("g", { now: DO });
 
-    expect((await db.workoutSessions.get(id))?.guided?.steps[0].guidanceSeconds).toBe(17);
+    expect((await db.workoutSessions.get(id))?.guided?.steps[0].guidanceSeconds).toBe(5);
   });
 
-  it("misst bei einer Schrittanpassung den wirksamen Satz", async () => {
+  it("findet bei einer Schrittanpassung den wirksamen Satz", async () => {
     const IN_PHASE = new Date(2026, 11, 1, 18, 0, 0);
 
     await seedWithGuidance(12_000, IN_PHASE);
@@ -906,7 +907,7 @@ describe("startGuidedSession mit Anleitung", () => {
     const id = await startGuidedSession("g", { now: IN_PHASE, audioMode: "voice", guidance: true });
     const step = (await db.workoutSessions.get(id))?.guided?.steps[0];
 
-    expect(step).toMatchObject({ seconds: 20, guidanceSeconds: 17 });
+    expect(step).toMatchObject({ seconds: 20, guidanceSeconds: 5 });
   });
 
   it("findet im Ablauf die Sätze mit Anleitung", async () => {

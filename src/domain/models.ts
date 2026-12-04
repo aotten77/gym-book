@@ -105,7 +105,8 @@ export interface GuidedStep {
   /**
    * Nur im Snapshot einer Einheit (`GuidedRun.steps`), gesetzt von
    * `startGuidedSession`: die Länge des Wechsels vor diesem Schritt, wenn die
-   * Anleitung gesprochen wird. Vorhanden heißt zugleich: hier wird sie gesprochen.
+   * Anleitung gesprochen wird (fest 5 s; Einheiten von vor dieser Regel tragen
+   * die damals gemessene Länge). Vorhanden heißt zugleich: hier wird sie gesprochen.
    */
   guidanceSeconds?: number;
 }

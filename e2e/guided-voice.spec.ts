@@ -59,7 +59,7 @@ async function importTemplate(page: Page, { withKey = false } = {}) {
 
   if (withKey) {
     // Die Ansagen entstehen nach dem Import; wer vorher weggeht, bricht das ab.
-    // Kindhaltung, Taube links, Taube rechts, Geschafft.
+    // Kindhaltung, Taube links, Geschafft. und „Wechsel.“ vor der rechten Seite.
     await expect(
       page.getByRole("status").filter({ hasText: "4 Ansagen erzeugt" }),
     ).toBeVisible();
@@ -173,7 +173,7 @@ test.describe("Geführte Einheit: Stimme + Ton", () => {
       "announce:start",
     );
 
-    // Ende von Taube links bei 17 s: die nächste Ansage ist die rechte Seite.
+    // Ende von Taube links bei 17 s: vor der rechten Seite kommt „Wechsel.“.
     await page.clock.runFor(5500);
     await expect(stage(page)).toHaveAttribute(
       "data-guided-announced",

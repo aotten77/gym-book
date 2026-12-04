@@ -1,6 +1,7 @@
 import type { GuidedStep } from '@/domain/models';
 import {
   guidedSideSeconds,
+  isGuidedPause,
   plannedTransitionSeconds,
   resolveGuidedSections,
   type GuidedSide,
@@ -15,17 +16,24 @@ import {
 export const GUIDED_DONE_TEXT = 'Geschafft.';
 
 /**
+ * Die Ansage vor der rechten Seite: der Seitenwechsel dauert nur 3 s, ein
+ * ganzer Satz mit Name und Dauer würde dort abgeschnitten.
+ */
+export const GUIDED_SWITCH_TEXT = 'Wechsel.';
+
+/**
  * Wie lange nach dem Wechselsignal die Ansage beginnt: das Signal dauert 0,4 s,
  * dazu eine kurze Atempause - nacheinander statt übereinander. Der Player
- * wartet so lange, und ein Wechsel mit Anleitung rechnet sie mit ein.
+ * wartet so lange.
  */
 export const GUIDED_ANNOUNCEMENT_DELAY_SECONDS = 0.7;
 
 /**
- * Ruhe nach dem Ende der Anleitung, bevor die Uhr der Übung startet - lässt
- * Platz für den Countdown, damit er nie in die Stimme fällt.
+ * Der Wechsel vor einer Übung mit Anleitung: fest, gleich wie lang die
+ * Anleitung ist (eine geplante Pause bleibt, wie sie ist). Die Uhr der Übung
+ * startet danach, die Anleitung spricht in die Übung hinein weiter.
  */
-export const GUIDED_GUIDANCE_PAD_SECONDS = 4;
+export const GUIDED_GUIDANCE_TRANSITION_SECONDS = 5;
 
 /** Bis hierhin (einschließlich) in Sekunden, darüber in Minuten. */
 const SECONDS_LIMIT = 90;
@@ -76,15 +84,27 @@ export function buildNextAnnouncement(
 }
 
 /**
- * Alle Sätze einer Vorlage ohne Duplikate, in der Reihenfolge des Ablaufs:
- * eine Ansage je Übungsabschnitt (die vor dem ersten Wechsel eingeschlossen)
- * und am Ende „Geschafft.“.
+ * Der Satz, der eine Übung ankündigt: vor der rechten Seite eines
+ * beidseitigen Schritts nur „Wechsel.“, sonst `buildNextAnnouncement`.
+ */
+export function announcementTextFor(
+  step: Parameters<typeof buildNextAnnouncement>[0],
+  side?: GuidedSide,
+): string {
+  return side === 'right' ? GUIDED_SWITCH_TEXT : buildNextAnnouncement(step, side);
+}
+
+/**
+ * Alle Sätze einer Vorlage, ohne die „Stimme + Ton“ nicht geht - ohne
+ * Duplikate, in der Reihenfolge des Ablaufs: eine Ansage je Übung (die vor
+ * dem ersten Wechsel eingeschlossen; vor einer rechten Seite keine) und am
+ * Ende „Geschafft.“.
  */
 export function requiredAnnouncementTexts(steps: readonly GuidedStep[]): string[] {
   const texts = new Set<string>();
 
   for (const section of resolveGuidedSections(steps)) {
-    if (section.kind === 'exercise') {
+    if (section.kind === 'exercise' && section.side !== 'right') {
       texts.add(buildNextAnnouncement(steps[section.stepIndex], section.side));
     }
   }
@@ -92,6 +112,16 @@ export function requiredAnnouncementTexts(steps: readonly GuidedStep[]): string[
   texts.add(GUIDED_DONE_TEXT);
 
   return [...texts];
+}
+
+/**
+ * Sätze, die erzeugt werden, aber „Stimme + Ton“ nicht sperren: „Wechsel.“
+ * für Vorlagen mit beidseitigem Schritt. Fehlt er, bleibt der Seitenwechsel
+ * still - so braucht keine Vorlage nach einem Update erst einen
+ * Erzeugungslauf.
+ */
+export function optionalAnnouncementTexts(steps: readonly GuidedStep[]): string[] {
+  return steps.some((step) => step.bothSides) ? [GUIDED_SWITCH_TEXT] : [];
 }
 
 /**
@@ -119,22 +149,12 @@ export function requiredGuidanceTexts(
 }
 
 /**
- * Die Länge eines Wechsels mit Anleitung: Verzögerung nach dem Signal, die
- * gemessene Ansage und eine kurze Ruhe, aufgerundet - nie kürzer als der
- * Wechsel, den der Schritt ohne Anleitung hätte.
- */
-export function guidanceTransitionSeconds(plannedSeconds: number, durationMs: number): number {
-  return Math.max(
-    plannedSeconds,
-    Math.ceil(GUIDED_ANNOUNCEMENT_DELAY_SECONDS + durationMs / 1000 + GUIDED_GUIDANCE_PAD_SECONDS),
-  );
-}
-
-/**
- * Setzt an jedem Schritt mit Anleitung `guidanceSeconds` aus der gemessenen
- * Dauer seines Satzes - eine Kopie, die Eingabe bleibt unverändert. `null`,
- * wenn kein Schritt eine Anleitung hat oder für einen die Dauer fehlt: dann
- * läuft die Einheit ohne Anleitung.
+ * Setzt an jedem Schritt mit Anleitung `guidanceSeconds` auf die festen
+ * `GUIDED_GUIDANCE_TRANSITION_SECONDS` - vor einer geplanten Pause
+ * (`isGuidedPause`) auf deren Länge - eine Kopie, die Eingabe bleibt
+ * unverändert. `null`, wenn kein Schritt eine Anleitung hat oder für einen
+ * die gemessene Dauer fehlt (der Satz ist dann nicht sicher abspielbar):
+ * dann läuft die Einheit ohne Anleitung.
  */
 export function applyGuidance(
   steps: readonly GuidedStep[],
@@ -149,16 +169,14 @@ export function applyGuidance(
   const result = steps.map((step) => ({ ...step }));
 
   for (const { stepIndex, text } of guided) {
-    const durationMs = durationsByText.get(text);
-
-    if (durationMs === undefined) {
+    if (!durationsByText.has(text)) {
       return null;
     }
 
-    result[stepIndex].guidanceSeconds = guidanceTransitionSeconds(
-      plannedTransitionSeconds(steps, stepIndex),
-      durationMs,
-    );
+    // Eine geplante Pause bleibt so lang wie geplant; jeder andere Wechsel fest 5 s.
+    result[stepIndex].guidanceSeconds = isGuidedPause(steps, stepIndex)
+      ? plannedTransitionSeconds(steps, stepIndex)
+      : GUIDED_GUIDANCE_TRANSITION_SECONDS;
   }
 
   return result;

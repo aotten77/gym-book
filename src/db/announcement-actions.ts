@@ -3,6 +3,7 @@ import { loadRestrictions } from '@/db/restriction-actions';
 import { addSentChars, getTtsQuota, readTtsSettings, saveAnnouncement } from '@/db/tts-actions';
 import {
   applyGuidance,
+  optionalAnnouncementTexts,
   requiredAnnouncementTexts,
   requiredGuidanceTexts,
 } from '@/domain/guided-announcements';
@@ -60,8 +61,10 @@ const NO_GUIDANCE: GuidanceAvailability = { available: false, complete: false };
  *
  * `guidanceTexts` sind die Sätze mit angehängter Anleitung, getrennt von
  * `texts`. Erzeugt werden beide, damit der Schalter „Mit Anleitung“ ohne
- * zweiten Erzeugungslauf nutzbar ist. `effectiveSteps` sind die wirksamen
- * Schritte je Vorlage - für die Gesamtdauer mit Anleitung.
+ * zweiten Erzeugungslauf nutzbar ist. `optionalTexts` („Wechsel.“) werden
+ * ebenfalls erzeugt, zählen aber nie als fehlend für „Stimme + Ton“.
+ * `effectiveSteps` sind die wirksamen Schritte je Vorlage - für die
+ * Gesamtdauer mit Anleitung.
  */
 async function loadGuidedTexts(
   templateIds: readonly string[],
@@ -69,6 +72,7 @@ async function loadGuidedTexts(
 ): Promise<{
   texts: string[];
   guidanceTexts: string[];
+  optionalTexts: string[];
   effectiveSteps: Map<string, GuidedStep[]>;
 }> {
   const templates = await db.workoutTemplates.bulkGet([...new Set(templateIds)]);
@@ -76,6 +80,7 @@ async function loadGuidedTexts(
   const day = toDateInputValue(now);
   const texts = new Set<string>();
   const guidanceTexts = new Set<string>();
+  const optionalTexts = new Set<string>();
   const effectiveSteps = new Map<string, GuidedStep[]>();
 
   for (const template of templates) {
@@ -92,10 +97,19 @@ async function loadGuidedTexts(
       for (const { text } of [...requiredGuidanceTexts(steps), ...requiredGuidanceTexts(effective)]) {
         guidanceTexts.add(text);
       }
+
+      for (const text of optionalAnnouncementTexts(steps)) {
+        optionalTexts.add(text);
+      }
     }
   }
 
-  return { texts: [...texts], guidanceTexts: [...guidanceTexts], effectiveSteps };
+  return {
+    texts: [...texts],
+    guidanceTexts: [...guidanceTexts],
+    optionalTexts: [...optionalTexts],
+    effectiveSteps,
+  };
 }
 
 /**
@@ -198,24 +212,26 @@ export async function getStepsAnnouncementAvailability(
 
 /**
  * Die MP3-Daten aller Ansagen einer Einheit, je Satz - oder `null`, wenn auch
- * nur eine fehlt (dann gibt es kein „Stimme + Ton“). Reiner Lesezugriff auf
- * IndexedDB: im Ablauf geht nichts ins Netz. Die Puffer sind Kopien, weil
- * `decodeAudioData` seinen Puffer ablöst.
+ * nur eine nötige fehlt (dann gibt es kein „Stimme + Ton“). Ein fehlender
+ * optionaler Satz („Wechsel.“) fehlt nur in der Map: dort bleibt es still.
+ * Reiner Lesezugriff auf IndexedDB: im Ablauf geht nichts ins Netz. Die
+ * Puffer sind Kopien, weil `decodeAudioData` seinen Puffer ablöst.
  */
 export async function loadAnnouncementAudio(
   steps: readonly GuidedStep[],
 ): Promise<Map<string, ArrayBuffer> | null> {
   const { voice } = await readTtsSettings();
-  const texts = requiredAnnouncementTexts(steps);
+  const required = requiredAnnouncementTexts(steps);
+  const texts = [...required, ...optionalAnnouncementTexts(steps)];
   const records = await db.announcements.bulkGet(texts.map((text) => announcementKey(text, voice)));
   const audio = new Map<string, ArrayBuffer>();
 
   for (const [index, record] of records.entries()) {
-    if (!record) {
+    if (record) {
+      audio.set(texts[index], record.audio.slice(0));
+    } else if (index < required.length) {
       return null;
     }
-
-    audio.set(texts[index], record.audio.slice(0));
   }
 
   return audio;
@@ -266,8 +282,15 @@ export async function generateAnnouncements(
 ): Promise<GenerateAnnouncementsResult> {
   try {
     const settings = await readTtsSettings();
-    const { texts, guidanceTexts } = await loadGuidedTexts(templateIds, options.now ?? new Date());
-    const missing = await findMissingTexts([...texts, ...guidanceTexts], settings.voice, guidanceTexts);
+    const { texts, guidanceTexts, optionalTexts } = await loadGuidedTexts(
+      templateIds,
+      options.now ?? new Date(),
+    );
+    const missing = await findMissingTexts(
+      [...texts, ...guidanceTexts, ...optionalTexts],
+      settings.voice,
+      guidanceTexts,
+    );
 
     if (missing.length === 0) {
       return { status: 'complete', generated: 0, missing: 0 };

@@ -65,9 +65,10 @@ export interface StartGuidedOptions extends StartSessionOptions {
  * Schritte pausiert, startet nichts.
  *
  * Mit Anleitung (nur bei „Stimme + Ton“ und gemessenen Anleitungssätzen)
- * trägt der Snapshot an jedem Schritt mit Anleitung `guidanceSeconds`: die
- * Zeitachse ist damit beim Start festgelegt. Fehlt eine Dauer, läuft die
- * Einheit ohne Anleitung, und die gemerkte Wahl bleibt, wie sie war.
+ * trägt der Snapshot an jedem Schritt mit Anleitung `guidanceSeconds` (fest
+ * 5 s, die Anleitung spricht in die Übung hinein): die Zeitachse ist damit
+ * beim Start festgelegt. Fehlt eine Dauer, läuft die Einheit ohne Anleitung,
+ * und die gemerkte Wahl bleibt, wie sie war.
  */
 export async function startGuidedSession(
   templateId: string,

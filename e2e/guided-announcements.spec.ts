@@ -15,7 +15,7 @@ const STEPS = [
   { name: 'Kindhaltung', seconds: 60 },
   { name: 'Taube', seconds: 150, bothSides: true },
 ];
-// Kindhaltung, Taube links, Taube rechts, Geschafft.
+// Kindhaltung, Taube links, Geschafft. und „Wechsel.“ vor der rechten Seite.
 const SENTENCES = 4;
 
 async function importTemplate(page: Page) {

@@ -3,11 +3,12 @@ import { collectPageErrors, resetDatabase, silentWavBase64 } from './helpers';
 
 /*
  * Gesprochene Anleitung: der Schalter „Mit Anleitung“ auf dem Start-Screen,
- * der lange erste Wechsel im Ablauf und die Anleitung hinter dem „i“.
+ * der feste Wechsel von 5 s im Ablauf und die Anleitung hinter dem „i“.
  *
  * Google wird abgefangen und antwortet mit einer stillen WAV von 10 s: die
- * lässt sich in WebKit dekodieren und messen. Der Wechsel vor Beispiel A ist
- * mit Anleitung also ⌈0,7 + 10 + 2⌉ = 13 s statt 5 s.
+ * lässt sich in WebKit dekodieren und messen. Der Wechsel vor Beispiel A
+ * bleibt mit Anleitung trotzdem 5 s - die Anleitung spricht in die Übung
+ * hinein.
  */
 const KEY = 'PLATZHALTER-E2E-0042';
 const TEMPLATE_NAME = 'Beispiel-Mobility';
@@ -152,7 +153,7 @@ test.describe('Geführte Einheit: gesprochene Anleitung', () => {
     expect(errors).toEqual([]);
   });
 
-  test('mit Anleitung ist der erste Wechsel lang, und „Sofort starten“ beendet ihn', async ({
+  test('mit Anleitung bleibt der erste Wechsel bei 5 s, auch wenn sie 10 s dauert', async ({
     page,
   }) => {
     const errors = collectPageErrors(page);
@@ -169,9 +170,10 @@ test.describe('Geführte Einheit: gesprochene Anleitung', () => {
     await page.waitForURL(/#\/guided\/run\//);
 
     await expect(run(page)).toHaveAttribute('data-guided-section', 'transition');
-    await expect(run(page)).toHaveAttribute('data-guided-remaining', /^1[45]$/);
+    await expect(run(page)).toHaveAttribute('data-guided-remaining', /^[45]$/);
 
-    await page.getByRole('button', { name: 'Sofort starten' }).click();
+    // Nach 5 s läuft die Übung, obwohl die Anleitung noch spricht.
+    await page.clock.runFor(5500);
     await expect(run(page)).toHaveAttribute('data-guided-section', 'exercise');
     await expect(page.locator('[data-guided-name]')).toContainText('Beispiel A');
     expect(errors).toEqual([]);
