@@ -35,7 +35,11 @@ const GUIDED_COUNT_TONES: ChimeTone[] = [{ offsetSeconds: 0, durationSeconds: 0.
 /** Der Start-Ton am Ende der Pause: länger und höher als der Countdown - jetzt geht es los. */
 const GUIDED_GO_TONES: ChimeTone[] = [{ offsetSeconds: 0, durationSeconds: 0.45, frequency: 1174.7 }];
 
-const PEAK_GAIN = 0.22;
+/**
+ * Spitzenpegel aller Pieptöne (Timer, Wechselsignal, Countdown, Start-Ton).
+ * 0,22 war neben laufender Musik zu leise; 15 % mehr.
+ */
+const PEAK_GAIN = 0.253;
 
 /**
  * Wie lange ein `resume()` beim Ablauf höchstens brauchen darf.
