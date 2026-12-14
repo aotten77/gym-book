@@ -22,6 +22,7 @@ import { pickNextTemplate } from '@/domain/next-workout';
 import { describeRepRange } from '@/domain/session-summary';
 import { buildSupersetBlocks } from '@/domain/superset';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import { primeTimerSound } from '@/lib/sound';
 
 export function TemplatesPage() {
   const navigate = useNavigate();
@@ -87,6 +88,9 @@ export function TemplatesPage() {
     setIsStartingSession(true);
 
     try {
+      // Noch in der Geste, vor dem `await`: die Übungsinfo spricht gleich nach dem
+      // Start, und iOS gibt den Ton nur aus einer Berührung heraus frei.
+      primeTimerSound();
       const sessionId = await startSessionFromTemplate(templateId);
       setStartError(null);
       navigateToStartedSession(navigate, sessionId);

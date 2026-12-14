@@ -38,6 +38,7 @@ import {
   clearWeekOverride,
   setActiveProgram,
   setKeepScreenAwakeEnabled,
+  setExerciseInfoSpeechEnabled,
   setTimerSoundEnabled,
   setWeekOverride,
 } from '@/db/settings-actions';
@@ -82,6 +83,7 @@ export function SettingsPage() {
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [soundError, setSoundError] = useState<string | null>(null);
   const [screenAwakeError, setScreenAwakeError] = useState<string | null>(null);
+  const [exerciseInfoError, setExerciseInfoError] = useState<string | null>(null);
   const [showNordicFixDialog, setShowNordicFixDialog] = useState(false);
   const [showCategoryFixDialog, setShowCategoryFixDialog] = useState(false);
   const [showWeekdaysDialog, setShowWeekdaysDialog] = useState(false);
@@ -432,6 +434,17 @@ export function SettingsPage() {
     }
   }
 
+  async function handleToggleExerciseInfoSpeech(enabled: boolean) {
+    try {
+      await setExerciseInfoSpeechEnabled(enabled);
+      setExerciseInfoError(null);
+    } catch (error) {
+      setExerciseInfoError(
+        error instanceof Error ? error.message : 'Einstellung konnte nicht gespeichert werden.',
+      );
+    }
+  }
+
   return (
     <AppShell title="Einstellungen">
       <div className="space-y-4">
@@ -686,6 +699,29 @@ export function SettingsPage() {
             </p>
 
             {screenAwakeError ? <Alert variant="error">{screenAwakeError}</Alert> : null}
+          </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Übungsinfo"
+          subtitle="Was eine Krafteinheit zu einer Übung vorliest - für das Training mit Kopfhörern."
+        >
+          <div className="space-y-4" data-exercise-info-setting="">
+            <ToggleField
+              label="Übungsinfo vorlesen"
+              hint="Liest Name, Ziel, Notizen und die Ausführung samt „Achtung“ vor, sobald eine Übung zum ersten Mal dran ist. Der Lautsprecher-Knopf an der Übung geht auch ausgeschaltet."
+              checked={settings?.exerciseInfoSpeechEnabled !== false}
+              onCheckedChange={(enabled) => void handleToggleExerciseInfoSpeech(enabled)}
+            />
+
+            <p className="text-sm text-content-muted">
+              Gesprochen wird mit derselben Stimme wie in geführten Einheiten, Musik läuft
+              weiter. Die Ansagen entstehen über den Google-Schlüssel unten, sobald eine
+              Krafteinheit offen ist - ohne Schlüssel, offline oder über dem Freikontingent
+              bleibt es still, das Training läuft unverändert.
+            </p>
+
+            {exerciseInfoError ? <Alert variant="error">{exerciseInfoError}</Alert> : null}
           </div>
         </SectionCard>
 

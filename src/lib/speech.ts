@@ -11,6 +11,8 @@
  * Klingelschalter macht, ist offen und lässt sich nur dort klären.
  */
 
+import { stopAnnouncement } from '@/lib/sound';
+
 /** Einmal pro Seitenlauf freigeschaltet - siehe [primeTimerSpeech]. */
 let primed = false;
 
@@ -120,6 +122,8 @@ function speakNow(text: string) {
       return;
     }
 
+    // Eine Zwischenansage hat Vorrang vor der Übungsinfo, die sonst darunter weiterliefe.
+    stopAnnouncement();
     synth.cancel();
     synth.speak(utterance);
   } catch {

@@ -86,6 +86,14 @@ export async function setKeepScreenAwakeEnabled(enabled: boolean) {
 }
 
 /**
+ * Schaltet „Übungsinfo vorlesen“ in Krafteinheiten. Wie beim Signalton gilt
+ * `undefined` als eingeschaltet, deshalb wird immer explizit geschrieben.
+ */
+export async function setExerciseInfoSpeechEnabled(enabled: boolean) {
+  await updateSettings({ exerciseInfoSpeechEnabled: enabled });
+}
+
+/**
  * Merkt die zuletzt gewählte Audio-Wahl einer geführten Einheit. Sie ist auf
  * dem Start-Screen vorausgewählt; das Feld wird nur geschrieben, nie gelöscht.
  */

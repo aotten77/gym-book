@@ -444,6 +444,7 @@ const appSettingsSchema = z.object({
   keepScreenAwakeEnabled: z.boolean().optional(),
   guidedAudioMode: z.enum(['voice', 'tone']).optional(),
   guidedGuidance: z.boolean().optional(),
+  exerciseInfoSpeechEnabled: z.boolean().optional(),
   exportSchemaVersion: z.number().int().positive(),
   updatedAt: z.string(),
 });

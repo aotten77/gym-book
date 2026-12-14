@@ -48,6 +48,14 @@ interface UiStoreState {
    * jedem Einstieg über den Plan-Tab öffnet der Plan auf heute.
    */
   planPosition: PlanPosition | null;
+  /**
+   * Welche Übungen ihre Übungsinfo in dieser Session schon gesprochen haben -
+   * die Regel „einmal pro Übung und Session“. Je Session-Zeile, nicht je
+   * Übung. Flüchtig wie [openSessionBlockKey]: ob etwas vorgelesen wurde, ist
+   * keine Trainingsinformation; nach einem Reload liest die nächste Übung,
+   * die man öffnet, eben noch einmal vor.
+   */
+  exerciseInfoSpoken: { sessionId: string; sessionExerciseIds: string[] } | null;
   isOnline: boolean;
   isOfflineReady: boolean;
   isUpdateAvailable: boolean;
@@ -59,6 +67,7 @@ interface UiStoreState {
   setMinimizedRestKey: (restKey: string | null) => void;
   setNowSheetOpen: (open: boolean) => void;
   setPlanPosition: (position: PlanPosition | null) => void;
+  markExerciseInfoSpoken: (sessionId: string, sessionExerciseId: string) => void;
   setOnlineStatus: (isOnline: boolean) => void;
   setOfflineReady: (isOfflineReady: boolean) => void;
   setUpdateAvailable: (isUpdateAvailable: boolean) => void;
@@ -80,6 +89,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   minimizedRestKey: null,
   isNowSheetOpen: false,
   planPosition: null,
+  exerciseInfoSpoken: null,
   isOnline: true,
   isOfflineReady: false,
   isUpdateAvailable: false,
@@ -90,6 +100,16 @@ export const useUiStore = create<UiStoreState>((set) => ({
   setMinimizedRestKey: (minimizedRestKey) => set({ minimizedRestKey }),
   setNowSheetOpen: (isNowSheetOpen) => set({ isNowSheetOpen }),
   setPlanPosition: (planPosition) => set({ planPosition }),
+  markExerciseInfoSpoken: (sessionId, sessionExerciseId) =>
+    set((state) => {
+      // Eine andere Session fängt von vorn an - es gibt immer nur eine laufende.
+      const current =
+        state.exerciseInfoSpoken?.sessionId === sessionId ? state.exerciseInfoSpoken.sessionExerciseIds : [];
+
+      return current.includes(sessionExerciseId)
+        ? state
+        : { exerciseInfoSpoken: { sessionId, sessionExerciseIds: [...current, sessionExerciseId] } };
+    }),
   setOnlineStatus: (isOnline) => set({ isOnline }),
   setOfflineReady: (isOfflineReady) => set({ isOfflineReady }),
   setUpdateAvailable: (isUpdateAvailable) => set({ isUpdateAvailable }),

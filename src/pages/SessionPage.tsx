@@ -71,6 +71,7 @@ import {
   remainingSetTimerSeconds,
 } from '@/domain/set-timer';
 import { decideTimerNotifications } from '@/domain/timer-notifications';
+import { useExerciseSpeech } from '@/hooks/useExerciseSpeech';
 import { useNowTicker } from '@/hooks/useNowTicker';
 import { buildSupersetBlocks, moveSupersetBlock, moveWithinGroup } from '@/domain/superset';
 import {
@@ -136,6 +137,7 @@ const defaultSessionExerciseFormState: SessionExerciseFormState = {
 
 /** Stabile Identität für "keine Pause läuft" - siehe die Effekt-Deps unten. */
 const EMPTY_REST_TIMERS: RestTimerTrack[] = [];
+const EMPTY_SESSION_EXERCISES: WorkoutSessionExercise[] = [];
 
 /**
  * Wie oft nach abgelaufener Karenzzeit gesucht wird.
@@ -812,6 +814,26 @@ export function SessionPage() {
       : describeSetRow(activeSetLog)
     : undefined;
   const isReadOnly = session?.status !== 'active';
+  /*
+   * Die Übungsinfo zum Vorlesen - siehe [useExerciseSpeech]. Dran ist die
+   * Übung mit dem Fokus, aber nur, solange ihr Sheet offen ist: in der Liste
+   * ist keine Übung „aktuell“, und wer dorthin zurückgeht, will Ruhe.
+   */
+  const instructionsByExerciseId = useMemo(
+    () =>
+      Object.fromEntries((availableExercises ?? []).map((exercise) => [exercise.id, exercise.instructions])),
+    [availableExercises],
+  );
+  const exerciseSpeech = useExerciseSpeech({
+    sessionId,
+    isActive: !isReadOnly && !session?.guided,
+    // Erst mit geladener Bibliothek: sonst entstünde zuerst ein Satz ohne Anleitung.
+    exercises: availableExercises ? orderedSessionExercises : EMPTY_SESSION_EXERCISES,
+    instructionsByExerciseId,
+    currentExerciseId: openBlock && !isReadOnly ? activeSessionExerciseId : null,
+    // Solange die Einstellungen laden, ist „aus“ noch nicht ausgeschlossen - also nichts von selbst.
+    autoEnabled: appSettings !== undefined && appSettings.exerciseInfoSpeechEnabled !== false,
+  });
   const selectedExistingExercise = (availableExercises ?? []).find(
     (exercise) => exercise.id === exerciseForm.exerciseId,
   );
@@ -1585,6 +1607,8 @@ export function SessionPage() {
         onRequestDeleteSetLog={handleRequestDeleteSetLog}
         onAddSetLog={(sessionExerciseId) => void handleAddSetLog(sessionExerciseId)}
         onOpenInfo={setInfoExerciseId}
+        speechStatus={isReadOnly ? undefined : exerciseSpeech.statusOf(exercise.id)}
+        onToggleSpeech={exerciseSpeech.toggle}
       />
     );
   }

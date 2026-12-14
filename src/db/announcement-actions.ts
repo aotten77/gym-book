@@ -14,7 +14,13 @@ import { resolveGuidedSteps } from '@/domain/restriction';
 import { announcementKey, countChars, quotaCostUsd, quotaFits, quotaOver } from '@/domain/tts-quota';
 import { measureAudioDuration } from '@/lib/announcement-audio';
 import { readBlobBuffer } from '@/lib/media';
-import { MISSING_KEY_MESSAGE, synthesizeSpeech, TtsError, type SynthesizeOptions } from '@/lib/tts-client';
+import {
+  FAILED_MESSAGE,
+  MISSING_KEY_MESSAGE,
+  synthesizeSpeech,
+  TtsError,
+  type SynthesizeOptions,
+} from '@/lib/tts-client';
 
 /*
  * Ansagen für geführte Vorlagen: welche fehlen, und die Erzeugung der fehlenden.
@@ -286,78 +292,154 @@ export async function generateAnnouncements(
       templateIds,
       options.now ?? new Date(),
     );
-    const missing = await findMissingTexts(
+
+    return await synthesizeMissing(
+      settings,
       [...texts, ...guidanceTexts, ...optionalTexts],
-      settings.voice,
       guidanceTexts,
+      options,
     );
-
-    if (missing.length === 0) {
-      return { status: 'complete', generated: 0, missing: 0 };
-    }
-
-    const fail = (message: string, generated = 0): GenerateAnnouncementsResult => ({
-      status: 'failed',
-      generated,
-      missing: missing.length - generated,
-      message,
-    });
-
-    if (!settings.apiKey?.trim()) {
-      return fail(MISSING_KEY_MESSAGE);
-    }
-
-    if (!(options.isOnline ?? (() => navigator.onLine !== false))()) {
-      return fail(OFFLINE_MESSAGE);
-    }
-
-    const chars = missing.reduce((sum, text) => sum + countChars(text), 0);
-    const quota = await getTtsQuota(options.now);
-
-    if (!quotaFits(quota, chars)) {
-      const info = { chars, overChars: quotaOver(quota, chars), costUsd: quotaCostUsd(quota, chars) };
-
-      if (!(await options.confirmOverage?.(info))) {
-        return { status: 'declined', generated: 0, missing: missing.length };
-      }
-    }
-
-    const synth = options.synth ?? synthesizeSpeech;
-    const measure = options.measure ?? measureAudioDuration;
-    const needsDuration = new Set(guidanceTexts);
-    let generated = 0;
-    let unmeasured = 0;
-
-    for (const text of missing) {
-      try {
-        const blob = await synth({
-          apiKey: settings.apiKey,
-          voice: settings.voice,
-          text,
-          post: options.post,
-          sleep: options.sleep,
-        });
-
-        // Nur was gesendet und beantwortet wurde, zählt - dann erst speichern.
-        await addSentChars(countChars(text), options.now);
-        // Gemessen wird nur hier, beim Erzeugen; Start und Ablauf lesen die Dauer.
-        const durationMs = await measure(await readBlobBuffer(blob));
-        await saveAnnouncement(text, settings.voice, blob, durationMs ?? undefined);
-        generated += 1;
-
-        if (durationMs === null && needsDuration.has(text)) {
-          unmeasured += 1;
-        }
-      } catch (error) {
-        return fail(
-          error instanceof TtsError ? error.message : LOCAL_FAILURE_MESSAGE,
-          generated,
-        );
-      }
-    }
-
-    return { status: 'complete', generated, missing: 0, unmeasured };
   } catch {
-    return { status: 'failed', generated: 0, missing: 0, message: 'Ansagen nicht erzeugt' };
+    return { status: 'failed', generated: 0, missing: 0, message: FAILED_MESSAGE };
   }
+}
+
+/**
+ * Erzeugt beliebige fertige Sätze, die noch fehlen - in der übergebenen
+ * Reihenfolge. Derselbe Weg wie [generateAnnouncements] (Schlüssel, Netz,
+ * Kontingent, Stimme, Speicherung), nur ohne Vorlage dahinter: die
+ * Übungsinfos einer Krafteinheit ([exercise-speech.ts]) bauen ihre Sätze
+ * selbst. Wirft nie.
+ */
+export async function generateAnnouncementTexts(
+  texts: readonly string[],
+  options: GenerateAnnouncementsOptions = {},
+): Promise<GenerateAnnouncementsResult> {
+  try {
+    const unique = [...new Set(texts.map((text) => text.trim()).filter(Boolean))];
+
+    return await synthesizeMissing(await readTtsSettings(), unique, [], options);
+  } catch {
+    return { status: 'failed', generated: 0, missing: 0, message: FAILED_MESSAGE };
+  }
+}
+
+/**
+ * Der Kern beider Erzeugungen: fehlende Sätze finden, Schlüssel, Netz und
+ * Kontingent prüfen, dann nacheinander synthetisieren, zählen, messen und
+ * speichern. `guidanceTexts` brauchen eine gemessene Dauer, sonst gelten sie
+ * weiter als fehlend.
+ */
+async function synthesizeMissing(
+  settings: Awaited<ReturnType<typeof readTtsSettings>>,
+  allTexts: readonly string[],
+  guidanceTexts: readonly string[],
+  options: GenerateAnnouncementsOptions,
+): Promise<GenerateAnnouncementsResult> {
+  const missing = await findMissingTexts(allTexts, settings.voice, guidanceTexts);
+
+  if (missing.length === 0) {
+    return { status: 'complete', generated: 0, missing: 0 };
+  }
+
+  const fail = (message: string, generated = 0): GenerateAnnouncementsResult => ({
+    status: 'failed',
+    generated,
+    missing: missing.length - generated,
+    message,
+  });
+
+  if (!settings.apiKey?.trim()) {
+    return fail(MISSING_KEY_MESSAGE);
+  }
+
+  if (!(options.isOnline ?? (() => navigator.onLine !== false))()) {
+    return fail(OFFLINE_MESSAGE);
+  }
+
+  const chars = missing.reduce((sum, text) => sum + countChars(text), 0);
+  const quota = await getTtsQuota(options.now);
+
+  if (!quotaFits(quota, chars)) {
+    const info = { chars, overChars: quotaOver(quota, chars), costUsd: quotaCostUsd(quota, chars) };
+
+    if (!(await options.confirmOverage?.(info))) {
+      return { status: 'declined', generated: 0, missing: missing.length };
+    }
+  }
+
+  const synth = options.synth ?? synthesizeSpeech;
+  const measure = options.measure ?? measureAudioDuration;
+  const needsDuration = new Set(guidanceTexts);
+  let generated = 0;
+  let unmeasured = 0;
+
+  for (const text of missing) {
+    try {
+      const blob = await synth({
+        apiKey: settings.apiKey,
+        voice: settings.voice,
+        text,
+        post: options.post,
+        sleep: options.sleep,
+      });
+
+      // Nur was gesendet und beantwortet wurde, zählt - dann erst speichern.
+      await addSentChars(countChars(text), options.now);
+      // Gemessen wird nur hier, beim Erzeugen; Start und Ablauf lesen die Dauer.
+      const durationMs = await measure(await readBlobBuffer(blob));
+      await saveAnnouncement(text, settings.voice, blob, durationMs ?? undefined);
+      generated += 1;
+
+      if (durationMs === null && needsDuration.has(text)) {
+        unmeasured += 1;
+      }
+    } catch (error) {
+      return fail(error instanceof TtsError ? error.message : LOCAL_FAILURE_MESSAGE, generated);
+    }
+  }
+
+  return { status: 'complete', generated, missing: 0, unmeasured };
+}
+
+/**
+ * Die MP3-Daten der übergebenen Sätze mit der aktuellen Stimme, je Satz -
+ * nur die vorhandenen. Reiner Lesezugriff, für `useLiveQuery`: sobald die
+ * Erzeugung einen Satz speichert, meldet sich die Abfrage neu. Die Puffer
+ * sind Kopien, weil `decodeAudioData` seinen Puffer ablöst.
+ */
+export async function loadAnnouncementAudioForTexts(
+  texts: readonly string[],
+): Promise<Map<string, ArrayBuffer>> {
+  const { voice } = await readTtsSettings();
+  const unique = [...new Set(texts)];
+  const records = await db.announcements.bulkGet(unique.map((text) => announcementKey(text, voice)));
+  const audio = new Map<string, ArrayBuffer>();
+
+  for (const [index, record] of records.entries()) {
+    if (record) {
+      audio.set(unique[index], record.audio.slice(0));
+    }
+  }
+
+  return audio;
+}
+
+/**
+ * Welche der Sätze mit der aktuellen Stimme schon da sind. Für
+ * `useLiveQuery`: meldet sich neu, sobald die Erzeugung einen Satz speichert.
+ *
+ * In einer Lese-Transaktion über beide Tabellen: ohne sie beobachtete
+ * `liveQuery` nur, was vor dem ersten `await` (der Stimme) gelesen wurde -
+ * ein neu gespeicherter Satz meldete sich nie, und der Knopf blieb nach der
+ * Erzeugung auf „fehlt“ (nachgestellt in `announcement-actions.test.ts`).
+ */
+export function findAvailableAnnouncementTexts(texts: readonly string[]): Promise<Set<string>> {
+  return db.transaction('r', db.ttsConfig, db.announcements, async () => {
+    const { voice } = await readTtsSettings();
+    const unique = [...new Set(texts)];
+    const records = await db.announcements.bulkGet(unique.map((text) => announcementKey(text, voice)));
+
+    return new Set(unique.filter((_, index) => records[index] !== undefined));
+  });
 }

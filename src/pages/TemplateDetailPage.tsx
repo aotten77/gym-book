@@ -52,6 +52,7 @@ import type { PlannedRestriction } from '@/domain/restriction';
 import { describeRepRange } from '@/domain/session-summary';
 import { buildSupersetBlocks, moveSupersetBlock, moveWithinGroup } from '@/domain/superset';
 import { useTodayKey } from '@/hooks/useTodayKey';
+import { primeTimerSound } from '@/lib/sound';
 
 interface TemplateExerciseFormState {
   exerciseId: string;
@@ -493,6 +494,9 @@ export function TemplateDetailPage() {
     setIsStartingSession(true);
 
     try {
+      // Noch in der Geste, vor dem `await`: die Übungsinfo spricht gleich nach dem
+      // Start, und iOS gibt den Ton nur aus einer Berührung heraus frei.
+      primeTimerSound();
       const sessionId = await startSessionFromTemplate(template.id);
       setStartError(null);
       navigateToStartedSession(navigate, sessionId);

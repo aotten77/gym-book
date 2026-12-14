@@ -35,3 +35,34 @@ describe('planPosition', () => {
     expect(useUiStore.getState().planPosition).toBeNull();
   });
 });
+
+describe('exerciseInfoSpoken', () => {
+  beforeEach(() => {
+    useUiStore.setState({ exerciseInfoSpoken: null });
+  });
+
+  it('merkt jede Übung einmal je Session', () => {
+    const { markExerciseInfoSpoken } = useUiStore.getState();
+
+    markExerciseInfoSpoken('s1', 'a');
+    markExerciseInfoSpoken('s1', 'b');
+    markExerciseInfoSpoken('s1', 'a');
+
+    expect(useUiStore.getState().exerciseInfoSpoken).toEqual({
+      sessionId: 's1',
+      sessionExerciseIds: ['a', 'b'],
+    });
+  });
+
+  it('fängt bei einer anderen Session von vorn an', () => {
+    const { markExerciseInfoSpoken } = useUiStore.getState();
+
+    markExerciseInfoSpoken('s1', 'a');
+    markExerciseInfoSpoken('s2', 'c');
+
+    expect(useUiStore.getState().exerciseInfoSpoken).toEqual({
+      sessionId: 's2',
+      sessionExerciseIds: ['c'],
+    });
+  });
+});

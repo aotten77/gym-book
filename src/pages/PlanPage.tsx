@@ -49,6 +49,7 @@ import { formatNumber } from '@/lib/format';
 import { navigateToGuidedStart, navigateToStartedSession } from '@/lib/session-navigation';
 import { cn } from '@/lib/utils';
 import { useUiStore } from '@/store/ui-store';
+import { primeTimerSound } from '@/lib/sound';
 
 const HEAD_LINE =
   'flex min-h-touch items-center gap-3 rounded-panel border px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
@@ -490,6 +491,9 @@ export function PlanPage() {
     setStartError(null);
 
     try {
+      // Noch in der Geste, vor dem `await`: die Übungsinfo spricht gleich nach dem
+      // Start, und iOS gibt den Ton nur aus einer Berührung heraus frei.
+      primeTimerSound();
       const sessionId = await startSessionFromTemplate(entry.templateId, { planEntryId: entry.id });
 
       navigateToStartedSession(navigate, sessionId);

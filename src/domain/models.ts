@@ -666,6 +666,13 @@ export interface AppSettings {
    * Start-Screen. Additiv; `undefined` heißt aus.
    */
   guidedGuidance?: boolean;
+  /**
+   * „Übungsinfo vorlesen“: ob eine Krafteinheit die Info einer Übung von
+   * selbst vorliest, sobald sie zum ersten Mal dran ist. Der Lautsprecher-Knopf
+   * an der Übung geht unabhängig davon. Additiv wie `timerSoundEnabled`:
+   * `undefined` zählt als an.
+   */
+  exerciseInfoSpeechEnabled?: boolean;
   exportSchemaVersion: number;
   updatedAt: string;
 }

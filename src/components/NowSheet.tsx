@@ -33,6 +33,7 @@ import {
 } from '@/domain/today-units';
 import { formatNumber, formatRunDate } from '@/lib/format';
 import { useUiStore } from '@/store/ui-store';
+import { primeTimerSound } from '@/lib/sound';
 
 const ROW_CLASSES =
   'flex min-h-[3.625rem] w-full items-center gap-3 rounded-control border border-line bg-surface-raised px-3 py-2 text-left hover:bg-surface disabled:opacity-60';
@@ -173,6 +174,9 @@ export function NowSheet() {
     setIsStarting(true);
 
     try {
+      // Noch in der Geste, vor dem `await`: die Übungsinfo spricht gleich nach dem
+      // Start, und iOS gibt den Ton nur aus einer Berührung heraus frei.
+      primeTimerSound();
       const sessionId = await startSessionFromTemplate(
         option.templateId,
         planEntryId ? { planEntryId } : {},

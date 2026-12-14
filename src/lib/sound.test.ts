@@ -282,6 +282,35 @@ describe('eine laufende Ansage', () => {
     expect(context.sources[0].stopCalls).toBe(1);
   });
 
+  it('meldet die Kennung der laufenden Ansage, bis sie gestoppt wird', async () => {
+    stubRunningContext();
+    const sound = await loadSoundModule();
+    const listener = vi.fn();
+    const unsubscribe = sound.subscribeAnnouncement(listener);
+
+    sound.playAudioBufferWhenAwake({} as AudioBuffer, 0, 'exercise-info:a');
+    expect(sound.getAnnouncementTag()).toBe('exercise-info:a');
+
+    sound.stopAnnouncement();
+    expect(sound.getAnnouncementTag()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    sound.playAudioBufferWhenAwake({} as AudioBuffer, 0, 'exercise-info:b');
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('endet, wenn der Timer-Ton kommt', async () => {
+    const context = stubRunningContext();
+    const sound = await loadSoundModule();
+
+    sound.playAudioBufferWhenAwake({} as AudioBuffer, 0, 'exercise-info:a');
+    sound.playTimerChime();
+
+    expect(context.sources[0].stopCalls).toBe(1);
+    expect(sound.getAnnouncementTag()).toBeNull();
+  });
+
   it('bleibt still, wenn das Stoppen wirft', async () => {
     const context = stubRunningContext();
     const { playAudioBufferWhenAwake, stopAnnouncement } = await loadSoundModule();

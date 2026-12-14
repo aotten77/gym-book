@@ -994,6 +994,7 @@ describe('restoreDatabaseSnapshot', () => {
             {
               id: 'app-settings',
               guidedGuidance: true,
+              exerciseInfoSpeechEnabled: false,
               exportSchemaVersion: SNAPSHOT_SCHEMA_VERSION,
               updatedAt: stamp,
             },
@@ -1018,6 +1019,8 @@ describe('restoreDatabaseSnapshot', () => {
 
     // Zod striche alle drei Felder still, wenn sie im Schema fehlten.
     expect(parsed.appSettings[0].guidedGuidance).toBe(true);
+    // Ein bewusstes Aus von „Übungsinfo vorlesen“ darf ein Backup nicht zu „an“ machen.
+    expect(parsed.appSettings[0].exerciseInfoSpeechEnabled).toBe(false);
     expect(parsed.workoutTemplates[0].steps).toEqual(templateSteps);
     expect(parsed.workoutSessions[0].guided).toEqual(guided);
 

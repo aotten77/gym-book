@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Link2,
+  LoaderCircle,
   Megaphone,
   Minus,
   Play,
@@ -11,8 +12,11 @@ import {
   Trash2,
   TrendingUp,
   Unlink,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { ExerciseGuideBlock } from '@/components/ExerciseGuideBlock';
+import type { ExerciseSpeechStatus } from '@/hooks/useExerciseSpeech';
 import { ExerciseMedia } from '@/components/ExerciseMedia';
 import { PauseSheet } from '@/components/PauseSheet';
 import { RestrictionLabel } from '@/components/RestrictionLabel';
@@ -960,7 +964,21 @@ interface SessionExerciseStageProps {
   onAddSetLog: (sessionExerciseId: string) => void;
   /** Öffnet das Info-Modal dieser Übung - vom Thumbnail und von der Ausführungszeile. */
   onOpenInfo: (sessionExerciseId: string) => void;
+  /**
+   * Stand der vorgelesenen Übungsinfo ([useExerciseSpeech]); fehlt er, gibt
+   * es keinen Lautsprecher-Knopf - etwa in einer abgeschlossenen Einheit.
+   */
+  speechStatus?: ExerciseSpeechStatus;
+  /** Startet oder stoppt die Übungsinfo - aus der Geste heraus. */
+  onToggleSpeech?: (sessionExerciseId: string) => void;
 }
+
+const SPEECH_LABELS: Record<ExerciseSpeechStatus, string> = {
+  playing: 'Übungsinfo stoppen',
+  ready: 'Übungsinfo vorlesen',
+  pending: 'Übungsinfo wird erzeugt',
+  missing: 'Übungsinfo vorlesen',
+};
 
 /**
  * Die Übung, die gerade läuft - die Bühne im Fokus-Sheet.
@@ -1003,6 +1021,8 @@ export function SessionExerciseStage({
   onRequestDeleteSetLog,
   onAddSetLog,
   onOpenInfo,
+  speechStatus,
+  onToggleSpeech,
   originalName,
 }: SessionExerciseStageProps) {
   const rounds = buildSetRounds(exerciseLogs);
@@ -1082,6 +1102,33 @@ export function SessionExerciseStage({
         */}
         {!isReadOnly ? (
           <div className="flex shrink-0 items-center gap-0.5">
+            {/*
+              Der Lautsprecher: Übungsinfo vorlesen oder stoppen, auch zum
+              Wiederholen. Volle 44 px wie jeder Knopf, den man im Training
+              blind trifft - anders als die Sortier-Icons daneben, die man
+              höchstens einmal braucht. Tinte, keine Limette: Vorlesen ist kein
+              Zustand der Übung.
+            */}
+            {speechStatus && onToggleSpeech ? (
+              <IconButton
+                label={SPEECH_LABELS[speechStatus]}
+                aria-pressed={speechStatus === 'playing'}
+                data-exercise-speech={speechStatus}
+                onClick={() => onToggleSpeech(exercise.id)}
+                className={cn(
+                  'border-transparent bg-transparent',
+                  speechStatus === 'playing' && 'bg-accent-soft text-accent',
+                )}
+              >
+                {speechStatus === 'playing' ? (
+                  <VolumeX size={18} />
+                ) : speechStatus === 'pending' ? (
+                  <LoaderCircle size={18} className="animate-spin" />
+                ) : (
+                  <Volume2 size={18} />
+                )}
+              </IconButton>
+            ) : null}
             {isSupersetMember ? (
               <>
                 <IconButton

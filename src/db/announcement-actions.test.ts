@@ -1,10 +1,14 @@
+import { liveQuery } from 'dexie';
 import { describe, expect, it, vi } from 'vitest';
 import { db } from '@/db/appDb';
 import {
   generateAnnouncements,
+  findAvailableAnnouncementTexts,
+  generateAnnouncementTexts,
   getAnnouncementAvailability,
   getStepsAnnouncementAvailability,
   loadAnnouncementAudio,
+  loadAnnouncementAudioForTexts,
   OFFLINE_MESSAGE,
 } from '@/db/announcement-actions';
 import { saveApiKey, updateTtsSettings, getTtsView } from '@/db/tts-actions';
@@ -484,5 +488,79 @@ describe('Anleitung', () => {
     expect(
       await generateAnnouncements(['a'], { synth: async () => blob(), isOnline: ONLINE }),
     ).toMatchObject({ status: 'complete', generated: 0 });
+  });
+});
+
+describe('Freie Sätze (Übungsinfo einer Krafteinheit)', () => {
+  const INFO_A = 'Beispiel A. 3 Sätze, je 12 Wiederholungen, 80 Kilo.';
+  const INFO_B = 'Beispiel B. 2 Sätze.';
+
+  it('erzeugt nur fehlende Sätze, in der übergebenen Reihenfolge und ohne Doppelte', async () => {
+    await saveApiKey(KEY);
+    const sent: string[] = [];
+    const synth = async ({ text }: { text: string }) => {
+      sent.push(text);
+      return blob();
+    };
+
+    expect(
+      await generateAnnouncementTexts([INFO_B, INFO_A, INFO_B, '  '], { synth, isOnline: ONLINE }),
+    ).toMatchObject({ status: 'complete', generated: 2, missing: 0 });
+    expect(sent).toEqual([INFO_B, INFO_A]);
+
+    expect(
+      await generateAnnouncementTexts([INFO_A], { synth, isOnline: ONLINE }),
+    ).toMatchObject({ status: 'complete', generated: 0 });
+    expect(sent).toHaveLength(2);
+    expect((await getTtsView()).monthChars).toBe(INFO_A.length + INFO_B.length);
+  });
+
+  it('sendet ohne Schlüssel und offline nichts und fragt ohne Rückfrage-Callback nie nach Kosten', async () => {
+    const synth = vi.fn(async () => blob());
+
+    expect(await generateAnnouncementTexts([INFO_A], { synth, isOnline: ONLINE })).toMatchObject({
+      status: 'failed',
+    });
+
+    await saveApiKey(KEY);
+    expect(await generateAnnouncementTexts([INFO_A], { synth, isOnline: () => false })).toMatchObject({
+      status: 'failed',
+      message: OFFLINE_MESSAGE,
+    });
+
+    await updateTtsSettings({ freeCharsPerMonth: 0 });
+    expect(await generateAnnouncementTexts([INFO_A], { synth, isOnline: ONLINE })).toMatchObject({
+      status: 'declined',
+    });
+    expect(synth).not.toHaveBeenCalled();
+  });
+
+  it('lädt nur vorhandene Sätze der aktuellen Stimme', async () => {
+    await saveApiKey(KEY);
+    await generateAnnouncementTexts([INFO_A], { synth: async () => blob(), isOnline: ONLINE });
+
+    const audio = await loadAnnouncementAudioForTexts([INFO_A, INFO_B]);
+
+    expect([...audio.keys()]).toEqual([INFO_A]);
+    expect(audio.get(INFO_A)?.byteLength).toBe(3);
+
+    expect(await findAvailableAnnouncementTexts([INFO_A, INFO_B])).toEqual(new Set([INFO_A]));
+
+    await updateTtsSettings({ voice: 'de-DE-Chirp3-HD-Charon' });
+    expect((await loadAnnouncementAudioForTexts([INFO_A])).size).toBe(0);
+    expect((await findAvailableAnnouncementTexts([INFO_A])).size).toBe(0);
+  });
+
+  it('meldet einen neu gespeicherten Satz an eine laufende Live-Abfrage', async () => {
+    await saveApiKey(KEY);
+    const seen: number[] = [];
+    const subscription = liveQuery(() => findAvailableAnnouncementTexts([INFO_A])).subscribe(
+      (available) => seen.push(available.size),
+    );
+
+    await vi.waitFor(() => expect(seen).toEqual([0]));
+    await generateAnnouncementTexts([INFO_A], { synth: async () => blob(), isOnline: ONLINE });
+    await vi.waitFor(() => expect(seen.at(-1)).toBe(1));
+    subscription.unsubscribe();
   });
 });

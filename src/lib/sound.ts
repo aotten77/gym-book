@@ -244,6 +244,12 @@ export function primeTimerSound() {
  * Vibration das eigentliche Signal, wo es sie gibt.
  */
 export function playTimerChime() {
+  /*
+   * Der Timer hat Vorrang vor einer Ansage: läuft gerade die Übungsinfo einer
+   * Krafteinheit, endet sie hier - eine Pause, die abläuft, ist wichtiger als
+   * der Rest einer Anleitung, und beides übereinander versteht man nicht.
+   */
+  stopAnnouncement();
   playTonesWhenAwake(CHIME_TONES);
 }
 
@@ -288,9 +294,41 @@ export function getSharedAudioContext(): AudioContext | null {
  * sonst nach einem Sprung, einer Pause oder dem Verlassen des Screens weiter
  * und überlagerte die nächste. `announcementToken` verwirft zusätzlich eine
  * Ansage, die noch auf das Wecken des Kontexts wartet.
+ *
+ * `currentAnnouncementTag` sagt, *welche* Ansage gerade klingt - die
+ * Übungsinfo einer Krafteinheit zeigt daran ihren Knopf als „Stopp“. Die
+ * Oberfläche liest sie über [subscribeAnnouncement] / [getAnnouncementTag].
  */
 let currentAnnouncement: AudioBufferSourceNode | null = null;
+let currentAnnouncementTag: string | null = null;
 let announcementToken = 0;
+const announcementListeners = new Set<() => void>();
+
+function setAnnouncementTag(tag: string | null) {
+  if (currentAnnouncementTag === tag) {
+    return;
+  }
+
+  currentAnnouncementTag = tag;
+
+  for (const listener of announcementListeners) {
+    listener();
+  }
+}
+
+/** Für `useSyncExternalStore`: meldet jeden Start und jedes Ende einer Ansage. */
+export function subscribeAnnouncement(listener: () => void) {
+  announcementListeners.add(listener);
+
+  return () => {
+    announcementListeners.delete(listener);
+  };
+}
+
+/** Die Kennung der Ansage, die gerade klingt - `null`, wenn keine klingt oder sie keine hat. */
+export function getAnnouncementTag(): string | null {
+  return currentAnnouncementTag;
+}
 
 /** Stoppt die laufende Ansage - still, wenn keine läuft oder das Stoppen scheitert. */
 export function stopAnnouncement() {
@@ -299,6 +337,7 @@ export function stopAnnouncement() {
   const source = currentAnnouncement;
 
   currentAnnouncement = null;
+  setAnnouncementTag(null);
 
   try {
     source?.stop();
@@ -310,9 +349,10 @@ export function stopAnnouncement() {
 /**
  * Spielt einen schon dekodierten Puffer (eine Ansage) mit derselben Weck- und
  * Fristlogik wie das Signal; eine laufende Ansage stoppt vorher. Still statt
- * Fehler, wo es Web Audio nicht gibt.
+ * Fehler, wo es Web Audio nicht gibt. `tag` kennzeichnet die Ansage, solange
+ * sie klingt (siehe [getAnnouncementTag]).
  */
-export function playAudioBufferWhenAwake(buffer: AudioBuffer, delaySeconds = 0) {
+export function playAudioBufferWhenAwake(buffer: AudioBuffer, delaySeconds = 0, tag?: string) {
   stopAnnouncement();
 
   const token = announcementToken;
@@ -331,10 +371,12 @@ export function playAudioBufferWhenAwake(buffer: AudioBuffer, delaySeconds = 0) 
       source.onended = () => {
         if (currentAnnouncement === source) {
           currentAnnouncement = null;
+          setAnnouncementTag(null);
         }
       };
       source.start(context.currentTime + delaySeconds);
       currentAnnouncement = source;
+      setAnnouncementTag(tag ?? null);
     } catch {
       // Audio ist Beiwerk.
     }
